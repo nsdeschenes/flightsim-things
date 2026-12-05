@@ -7,3 +7,11 @@ for (const {directory, filename} of installers) {
   copyFileSync(`${directory}/${filename}`, `release/assets/${filename}`);
 }
 writeFileSync('release/assets/SHA256SUMS', checksums(installers));
+writeFileSync(
+  'release/assets/package-proofs.json',
+  JSON.stringify(
+    installers.map(({report}) => report),
+    null,
+    2
+  ) + '\n'
+);

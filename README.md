@@ -116,17 +116,24 @@ test. Monitoring, domain features, and vendored repositories are not included.
 
 Desktop application reads the target matrix from `scripts/release-targets.json`.
 Linux ARM64, macOS ARM64, and Windows x64 each install dependencies natively, then
-run format, lint, type checks, unit tests, and builds in separate jobs. Caches include
+run format, lint, type checks, and unit tests in separate jobs. Each target builds,
+runs desktop smoke, and proves the installed package in one native job. Caches include
 the target, OS, architecture, runtime, and dependency manifests. Native dependencies
 never cross operating systems. Windows caches the pnpm store and installs from the
-lockfile in each job to recreate native dependency links. Desktop smoke and package proof reuse only their
-own target's same-commit build, identified by its full SHA.
+lockfile in each job to recreate native dependency links. Desktop smoke and package
+proof use the same local build, identified by its full SHA. PRs, manual acceptance
+runs, and main pushes without a merged release PR upload no artifacts.
 
 The final acceptance jobs require every target's checks to pass. Staging requires
 exactly one installer and native smoke proof per target, all for the same SHA and
-version. It verifies the tested bytes before publishing the complete artifact set
-with `SHA256SUMS`. Script tooling tests version bumps, complete staging, and rejection
-of missing, duplicate, changed, or foreign artifacts and evidence.
+version. Only a main push from the merged `release/<version>` PR uploads installers
+and proofs for staging. These per-target artifacts expire after one day. Staging
+verifies the tested bytes and uploads one SHA-named archive for seven days. It contains
+the installers, `SHA256SUMS`, and a `package-proofs.json` proof manifest. Published
+releases contain only the installers and checksums. Publication verifies the staged
+installers against this manifest without the per-target artifacts. Script tooling
+tests version bumps, complete staging, and rejection of missing, duplicate, changed,
+or foreign artifacts and evidence.
 
 Craft 2.33.1 manages automatic versions and changelogs. Enable Actions write
 permissions and **Allow GitHub Actions to create and approve pull requests** in
@@ -146,9 +153,12 @@ repository Settings > Actions > General. No additional release token is needed.
    installer, macOS ARM64 DMG, Windows x64 NSIS installer, and `SHA256SUMS`. It does not rebuild the application.
 
 Changelog preview uses Craft's pinned reusable workflow. Release preparation and
-publication share a concurrency group. Assets expire under the repository artifact
-retention policy; rerun the original main push run of Desktop application if they have expired.
-A manual dispatch validates acceptance but does not stage publishable assets.
+publication share a concurrency group. Publish within seven days of staging.
+If the staged archive expires, rerun all jobs in the original main push run of Desktop
+application to recreate the per-target artifacts and staged archive. Rerunning only
+staging after its one-day inputs expire cannot recreate them. A manual dispatch
+validates acceptance but does not stage publishable assets. Publication of older
+archives without the manifest still requires their original per-target artifacts.
 
 For local package verification on a supported native host, run `pnpm build`, then
 `pnpm package:desktop`. Save `git rev-parse HEAD` in a file outside the repo and
