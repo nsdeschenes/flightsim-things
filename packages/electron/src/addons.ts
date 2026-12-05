@@ -1,5 +1,6 @@
+import type {Dirent} from 'node:fs';
 import {readdir, readFile, stat} from 'node:fs/promises';
-import {isAbsolute, join} from 'node:path';
+import {basename, dirname, isAbsolute, join} from 'node:path';
 
 import {Effect, Semaphore} from 'effect';
 
@@ -31,7 +32,7 @@ export function parseCommunityPath(value: unknown): string {
     value.includes('\0') ||
     !isAbsolute(value)
   ) {
-    throw new Error('Enter an absolute Community folder path.');
+    throw new Error('Enter an absolute Packages or Community folder path.');
   }
   return value;
 }
@@ -40,86 +41,203 @@ function optionalText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-export const scanCommunityDirectory = Effect.fn(function* (
-  simulator: SimulatorId,
-  communityPath: string
-) {
-  const entries = yield* fileSystem(() =>
-    readdir(communityPath, {withFileTypes: true})
-  ).pipe(
+interface PackageSource {
+  directory: string;
+  discoverAirports: boolean;
+  entries?: Dirent[];
+}
+
+const officialWrappers = ['Steam', 'OneStore'];
+const sourceNames: Record<SimulatorId, string[]> = {
+  msfs2020: ['Community', 'Official'],
+  msfs2024: ['Community2024', 'Community', 'Official2024', 'Official2020'],
+};
+
+const readDirectory = Effect.fn(function* (directory: string) {
+  return yield* fileSystem(() => readdir(directory, {withFileTypes: true})).pipe(
     Effect.mapError(
       error =>
         new FileSystemError({
           cause: error.cause,
-          message: `Could not read Community folder "${communityPath}". Check the path and folder permissions, then scan again.`,
+          message: `Could not read package folder "${directory}". Check the path and folder permissions, then scan again.`,
         })
     )
   );
-  const addons: Addon[] = [];
+});
+
+const packageSources = Effect.fn(function* (
+  simulator: SimulatorId,
+  configuredPath: string
+) {
+  const configuredEntries = yield* readDirectory(configuredPath);
+  const leaf = basename(configuredPath).toLowerCase();
+  const isCommunity = leaf === 'community' || leaf === 'community2024';
+  const root = isCommunity ? dirname(configuredPath) : configuredPath;
+  const entries = isCommunity ? yield* readDirectory(root) : configuredEntries;
+  const sourceEntries = new Map([[configuredPath, configuredEntries]]);
+  const recognized = new Set(
+    Object.values(sourceNames)
+      .flat()
+      .map(name => name.toLowerCase())
+  );
+  if (!isCommunity) {
+    const standalone = [
+      {
+        directory: configuredPath,
+        discoverAirports: true,
+        entries: configuredEntries,
+      },
+    ];
+    const candidates = entries.filter(
+      entry =>
+        (entry.isDirectory() || entry.isSymbolicLink()) &&
+        recognized.has(entry.name.toLowerCase())
+    );
+    if (candidates.length === 0) {
+      return standalone;
+    }
+    for (const entry of candidates) {
+      const directory = join(root, entry.name);
+      const children = yield* readDirectory(directory);
+      if (children.some(child => child.name.toLowerCase() === 'manifest.json')) {
+        return standalone;
+      }
+      sourceEntries.set(directory, children);
+    }
+  }
+  const sources: PackageSource[] = [];
+  for (const name of sourceNames[simulator]) {
+    const entry = entries.find(entry => entry.name.toLowerCase() === name.toLowerCase());
+    if (!entry) {
+      continue;
+    }
+    const directory = join(root, entry.name);
+    const discoverAirports = name.startsWith('Community');
+    if (!discoverAirports) {
+      const officialEntries =
+        sourceEntries.get(directory) ?? (yield* readDirectory(directory));
+      for (const wrapper of officialWrappers) {
+        const child = officialEntries.find(
+          entry => entry.name.toLowerCase() === wrapper.toLowerCase()
+        );
+        if (child) {
+          sources.push({directory: join(directory, child.name), discoverAirports: false});
+        }
+      }
+      sources.push({
+        directory,
+        discoverAirports,
+        entries: officialEntries.filter(
+          entry =>
+            !officialWrappers.some(
+              wrapper => wrapper.toLowerCase() === entry.name.toLowerCase()
+            )
+        ),
+      });
+    } else {
+      sources.push({
+        directory,
+        discoverAirports,
+        entries: sourceEntries.get(directory),
+      });
+    }
+  }
+  if (!sources.length) {
+    return yield* Effect.fail(
+      new ValidationError({
+        message: `No package folders for ${simulator} were found in "${root}". Choose its Packages or Community folder.`,
+      })
+    );
+  }
+  return sources;
+});
+
+const scanPackageSources = Effect.fn(function* (
+  simulator: SimulatorId,
+  sources: PackageSource[]
+) {
+  const installed = new Map<string, Addon>();
   const airports: Airport[] = [];
   const incompleteAirportFolders: string[] = [];
   const warnings: ScanWarning[] = [];
-  for (const entry of entries.sort((left, right) =>
-    left.name.localeCompare(right.name)
-  )) {
-    if (!entry.isDirectory() && !entry.isSymbolicLink()) {
-      continue;
+  for (const source of sources) {
+    const entries = source.entries ?? (yield* readDirectory(source.directory));
+    for (const entry of entries.sort((left, right) =>
+      left.name.localeCompare(right.name)
+    )) {
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) {
+        continue;
+      }
+      const key = entry.name.toLowerCase();
+      if (installed.has(key)) {
+        continue;
+      }
+      const folderPath = join(source.directory, entry.name);
+      yield* Effect.gen(function* () {
+        if (!(yield* fileSystem(() => stat(folderPath))).isDirectory()) {
+          return;
+        }
+        const manifestJson = yield* fileSystem(() =>
+          readFile(join(folderPath, 'manifest.json'), 'utf8')
+        );
+        const manifest: unknown = yield* validate(() =>
+          JSON.parse(manifestJson.replace(/^\uFEFF/, ''))
+        );
+        if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+          return yield* Effect.fail(
+            new ValidationError({message: 'Manifest must be a JSON object.'})
+          );
+        }
+        const fields = manifest as Record<string, unknown>;
+        const addon: Addon = {
+          simulator,
+          folderName: entry.name,
+          folderPath,
+          name: optionalText(fields.title) ?? entry.name,
+          version: optionalText(fields.package_version),
+          creator: optionalText(fields.creator),
+          contentType: optionalText(fields.content_type),
+          manifestJson,
+        };
+        installed.set(key, addon);
+        if (source.discoverAirports) {
+          const discovered = yield* discoverAirports(addon);
+          airports.push(...discovered.airports);
+          if (!discovered.complete) {
+            incompleteAirportFolders.push(addon.folderName);
+          }
+          warnings.push(
+            ...discovered.warnings.map(message => ({
+              folderName: addon.folderName,
+              message,
+            }))
+          );
+        }
+      }).pipe(
+        Effect.catch(error =>
+          Effect.sync(() => {
+            warnings.push({
+              folderName: entry.name,
+              message:
+                error instanceof Error
+                  ? error.message
+                  : 'Could not read package manifest.',
+            });
+          })
+        )
+      );
     }
-    const folderPath = join(communityPath, entry.name);
-    yield* Effect.gen(function* () {
-      if (!(yield* fileSystem(() => stat(folderPath))).isDirectory()) {
-        return;
-      }
-      const manifestJson = yield* fileSystem(() =>
-        readFile(join(folderPath, 'manifest.json'), 'utf8')
-      );
-      const manifest: unknown = yield* validate(() =>
-        JSON.parse(manifestJson.replace(/^\uFEFF/, ''))
-      );
-      if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
-        return yield* Effect.fail(
-          new ValidationError({message: 'Manifest must be a JSON object.'})
-        );
-      }
-      const fields = manifest as Record<string, unknown>;
-      const name = optionalText(fields.title);
-      if (!name) {
-        return yield* Effect.fail(
-          new ValidationError({message: 'Manifest must include a nonempty title.'})
-        );
-      }
-      const addon: Addon = {
-        simulator,
-        folderName: entry.name,
-        folderPath,
-        name,
-        version: optionalText(fields.package_version),
-        creator: optionalText(fields.creator),
-        contentType: optionalText(fields.content_type),
-        manifestJson,
-      };
-      addons.push(addon);
-      const discovered = yield* discoverAirports(addon);
-      airports.push(...discovered.airports);
-      if (!discovered.complete) {
-        incompleteAirportFolders.push(addon.folderName);
-      }
-      warnings.push(
-        ...discovered.warnings.map(message => ({folderName: addon.folderName, message}))
-      );
-    }).pipe(
-      Effect.catch(error =>
-        Effect.sync(() => {
-          warnings.push({
-            folderName: entry.name,
-            message:
-              error instanceof Error ? error.message : 'Could not read package manifest.',
-          });
-        })
-      )
-    );
   }
-  return {addons, airports, incompleteAirportFolders, warnings};
+  return {addons: [...installed.values()], airports, incompleteAirportFolders, warnings};
+});
+
+export const scanCommunityDirectory = Effect.fn(function* (
+  simulator: SimulatorId,
+  communityPath: string
+) {
+  return yield* scanPackageSources(simulator, [
+    {directory: communityPath, discoverAirports: true},
+  ]);
 });
 
 export function createAddonLibrary(database: AddonDatabase) {
@@ -135,12 +253,15 @@ export function createAddonLibrary(database: AddonDatabase) {
           if (!communityPath) {
             return yield* Effect.fail(
               new ValidationError({
-                message: 'Save a Community folder path before scanning.',
+                message: 'Save a Packages or Community folder path before scanning.',
               })
             );
           }
           const {addons, airports, incompleteAirportFolders, warnings} =
-            yield* scanCommunityDirectory(simulator, communityPath);
+            yield* scanPackageSources(
+              simulator,
+              yield* packageSources(simulator, communityPath)
+            );
           const inventory = yield* database.replaceInventory(
             simulator,
             communityPath,

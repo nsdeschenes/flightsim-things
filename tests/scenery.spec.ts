@@ -199,6 +199,6 @@ test('scenery shows loading and empty scan guidance', async ({page}) => {
     (window as unknown as {finishLibrary: () => void}).finishLibrary()
   );
   await expect(
-    page.getByText(/No scenery found. Save your Community folder/)
+    page.getByText(/No scenery found. Save your Packages or Community folder/)
   ).toBeVisible();
 });

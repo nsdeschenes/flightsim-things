@@ -115,10 +115,16 @@ test('scans old scenery sources, groups paginated exact matches, and preserves e
     const fallback = await scenery(community, 'vendor-airport-kaaa-duplicate', {
       'scenery/airport.bgl': 'compiled',
     });
+    await rm(join(fallback, 'scenery/airport.bgl'));
+    await scenery(community, 'compiled-generic', {'scenery/airport.bgl': 'compiled'});
     await scenery(community, 'vendor-airport-kddd-uncompiled', {});
     const library = createAddonLibrary(f.database);
     await Effect.runPromise(library.saveCommunityPath('msfs2020', community));
     const scanned = await Effect.runPromise(library.scan('msfs2020'));
+    expect(scanned.warnings).toEqual([]);
+    expect(scanned.inventory.addons.map(addon => addon.folderName)).toContain(
+      'compiled-generic'
+    );
     expect(
       scanned.inventory.airports.map(row => [row.folderName, row.sourceKey, row.icaoCode])
     ).toEqual([
@@ -212,7 +218,7 @@ test('scans old scenery sources, groups paginated exact matches, and preserves e
     expect(incomplete.warnings).toEqual([
       expect.objectContaining({
         folderName: 'vendor-airport-kaaa-main',
-        message: expect.stringContaining('Previous airports were retained'),
+        message: expect.stringContaining('Could not parse airport XML'),
       }),
     ]);
     await rm(explicit, {recursive: true});

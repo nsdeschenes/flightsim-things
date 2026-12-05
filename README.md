@@ -21,6 +21,22 @@ React and StyleX changes update through Vite. Restart `pnpm dev` after changing 
 main process, preload, contract, or database package. Stop both processes with Ctrl+C.
 Opening Vite in a browser displays a message to open the desktop app.
 
+### Scan installed add-ons
+
+In **Settings**, save the install path from `InstalledPackagesPath` in `UserCfg.opt`,
+then select **Scan addons**. You can also save the path to `Community` or
+`Community2024` to scan the same installation. If you save a standalone add-on
+folder such as a demo fixture, the scan covers that folder.
+
+The scan lists local packages with readable manifests from Community and downloaded
+Official folders. For MSFS 2024, this includes Community2024, Official2024, and
+Official2020. The library lists one package per folder name per simulator, with
+Community2024 and Community taking priority.
+
+The library can include bundled Official packages. It covers local package folders
+and uses Community scenery metadata for airport discovery. Scenery can appear in
+the library without an airport point.
+
 ### Scan a sample Community folder
 
 The repository includes sample aircraft, liveries, scenery, and airports in
@@ -28,7 +44,7 @@ The repository includes sample aircraft, liveries, scenery, and airports in
 
 1. Run `pnpm dev` and open **Settings**.
 2. Under the matching simulator, enter the full path to its fixture directory in
-   **Community folder**.
+   **Packages or Community folder**.
 3. Select **Save path**, then **Scan addons**. Open **Home** or **Scenery** to see
    the imported packages.
 

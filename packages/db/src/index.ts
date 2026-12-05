@@ -166,6 +166,25 @@ export function openDatabase(
             const scannedAt = new Date().toISOString();
             yield* transaction(
               Effect.gen(function* () {
+                const previousAddons = yield* native('read previous addons', () =>
+                  db
+                    .select({
+                      folderName: schema.addons.folderName,
+                      folderPath: schema.addons.folderPath,
+                    })
+                    .from(schema.addons)
+                    .where(eq(schema.addons.simulator, simulator))
+                );
+                const previousFolders = new Map(
+                  previousAddons.map(addon => [addon.folderName, addon.folderPath])
+                );
+                const unchangedFolders = new Set(
+                  addons
+                    .filter(
+                      addon => previousFolders.get(addon.folderName) === addon.folderPath
+                    )
+                    .map(addon => addon.folderName)
+                );
                 const previousAirports = yield* native('read previous airports', () =>
                   db
                     .select()
@@ -188,11 +207,12 @@ export function openDatabase(
                 const retained = previousAirports.filter(
                   airport =>
                     incompleteAirportFolders.includes(airport.folderName) &&
-                    addons.some(addon => addon.folderName === airport.folderName)
+                    unchangedFolders.has(airport.folderName)
                 );
                 for (const airport of [...retained, ...airports]) {
                   const previous = previousAirports.find(
                     row =>
+                      unchangedFolders.has(airport.folderName) &&
                       row.folderName === airport.folderName &&
                       ((row.sourceKey === airport.sourceKey &&
                         (row.icaoCode === airport.icaoCode ||

@@ -21,7 +21,8 @@ test('desktop scans and persists simulator inventories through the isolated prel
   const directory = await mkdtemp(join(tmpdir(), 'flightsim-desktop-'));
   try {
     const community2020 = join(directory, 'Community 2020');
-    const community2024 = join(directory, 'Community 2024');
+    const packages2024 = join(directory, 'MSFS 2024 Packages');
+    const community2024 = join(packages2024, 'Community');
     for (const [community, title] of [
       [community2020, 'Desktop Aircraft'],
       [community2024, 'Desktop Airport'],
@@ -50,16 +51,21 @@ test('desktop scans and persists simulator inventories through the isolated prel
         package_version: '2.0.0',
       })
     );
-    for (const [folder, title, contentType] of [
-      ['zulu-scenery', 'Zulu scenery', 'SCENERY'],
-      ['alpha-scenery', 'Alpha scenery', 'SCENERY'],
+    const downloadedScenery = join(packages2024, 'Official2024', 'OneStore');
+    for (const [root, folder, title] of [
+      [join(packages2024, 'Community2024'), 'zulu-scenery', 'Zulu scenery'],
+      [downloadedScenery, 'alpha-scenery', 'Alpha scenery'],
     ]) {
-      await mkdir(join(community2024, folder));
+      await mkdir(join(root, folder), {recursive: true});
       await writeFile(
-        join(community2024, folder, 'manifest.json'),
-        JSON.stringify({title, content_type: contentType})
+        join(root, folder, 'manifest.json'),
+        JSON.stringify({title, content_type: 'SCENERY'})
       );
     }
+    await writeFile(
+      join(downloadedScenery, 'alpha-scenery', 'layout.json'),
+      JSON.stringify({content: [{path: 'scenery/compiled.bgl'}]})
+    );
     await mkdir(join(community2020, 'broken-addon'));
     await writeFile(join(community2020, 'broken-addon', 'manifest.json'), '{');
     const launch = async () => {
@@ -193,18 +199,19 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(savePath).toHaveCSS('border-top-width', '0px');
       await expect(savePath).toHaveCSS('box-shadow', 'none');
       await msfs2020.getByRole('button', {name: 'Save path'}).click();
-      await expect(msfs2020.getByText('Community folder saved.')).toBeVisible();
+      await expect(msfs2020.getByText('Package folder saved.')).toBeVisible();
       await msfs2020.getByRole('button', {name: 'Scan addons'}).click();
-      await expect(
-        msfs2020.getByText('Scan complete. Found 1 addons. Skipped 1 folders.')
-      ).toBeVisible();
-      await msfs2020.getByText('Skipped folders', {exact: true}).click();
+      await expect(msfs2020.getByText('Scan complete. Found 1 addon.')).toBeVisible();
+      await msfs2020.getByRole('button', {name: 'Scan warnings (1)'}).click();
       await expect(msfs2020.getByRole('listitem')).toContainText('broken-addon');
       await expectInventoryCell(page, 'Desktop Aircraft');
       await expectInventoryCell(page, 'sample-addon');
-      await msfs2024.getByLabel('Community folder').fill(community2024);
+      await msfs2024.getByLabel('Packages or Community folder').fill(packages2024);
       await msfs2024.getByRole('button', {name: 'Save path'}).click();
       await msfs2024.getByRole('button', {name: 'Scan addons'}).click();
+      await expect(msfs2024.getByText('Scan complete. Found 3 addons.')).toBeVisible();
+      await msfs2024.getByRole('button', {name: 'Scan warnings (1)'}).click();
+      await expect(msfs2024.getByRole('listitem')).toContainText('zulu-scenery');
       await expectInventoryCell(page, 'Desktop Airport', 'Scenery');
       await expectInventoryCell(page, 'KAAA', 'Scenery');
       await page.getByRole('link', {name: 'Scenery', exact: true}).click();
@@ -318,7 +325,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await msfs2020.getByRole('button', {name: 'Save path'}).click();
       await msfs2020.getByRole('button', {name: 'Scan addons'}).click();
       await expect(msfs2020.getByRole('alert')).toContainText(
-        'Could not read Community folder'
+        'Could not read package folder'
       );
       await expectInventoryCell(page, 'Desktop Aircraft');
       expect(
@@ -400,7 +407,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
         reopened
           .getByRole('region', {name: 'MSFS 2024', exact: true})
           .getByLabel('Community folder')
-      ).toHaveValue(community2024);
+      ).toHaveValue(packages2024);
       await expectInventoryCell(reopened, 'Desktop Airport', 'Scenery');
     } finally {
       await app.close();

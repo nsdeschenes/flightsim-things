@@ -140,7 +140,7 @@ export function AddonTables({scenery = false}: {scenery?: boolean}) {
                   ? scenery
                     ? 'No scenery found in the last scan.'
                     : 'No addons found in the last scan.'
-                  : 'Save your Community folder and scan to list installed addons.'}
+                  : 'Save your Packages or Community folder and scan in Settings.'}
               </p>
             )}
           </Section>
