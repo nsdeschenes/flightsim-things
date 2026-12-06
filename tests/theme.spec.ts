@@ -60,6 +60,21 @@ test.beforeEach(async ({page}) => {
   });
 });
 
+test('sidebar links keep their selected colors on hover', async ({page}) => {
+  await page.goto('http://127.0.0.1:5173/');
+  const navigation = page.getByRole('navigation', {name: 'Main navigation'});
+  const home = navigation.getByRole('link', {name: 'Home', exact: true});
+  await expect(home).toHaveAttribute('aria-current', 'page');
+  await home.hover();
+  await expect(home).toHaveCSS('background-color', 'rgb(38, 28, 193)');
+  await expect(home).toHaveCSS('color', 'rgb(255, 255, 255)');
+
+  const scenery = navigation.getByRole('link', {name: 'Scenery', exact: true});
+  await scenery.hover();
+  await expect(scenery).toHaveCSS('background-color', 'rgb(232, 235, 250)');
+  await expect(scenery).toHaveCSS('color', 'rgb(28, 7, 112)');
+});
+
 test('flat controls retain their theme, focus and disabled states', async ({page}) => {
   await page.emulateMedia({colorScheme: 'dark'});
   await page.goto('http://127.0.0.1:5173/#/settings');
