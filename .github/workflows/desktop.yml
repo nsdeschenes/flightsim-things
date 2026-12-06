@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 defaults:
   run:
     shell: bash
@@ -16,6 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.targets.outputs.matrix }}
+      release: ${{ steps.release.outputs.release || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,6 +25,18 @@ jobs:
           node-version: 24
       - id: targets
         run: node --input-type=module -e 'import targets from "./scripts/release-targets.json" with {type:"json"}; console.log("matrix=" + JSON.stringify({include:Object.entries(targets).map(([id,target]) => ({id,...target}))}));' >> "$GITHUB_OUTPUT"
+      - id: release
+        name: Identify the merged release PR push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p 'require("./package.json").version')
+          RELEASE=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            jq -s --arg version "$VERSION" --arg sha "$GITHUB_SHA" --arg repository "$GITHUB_REPOSITORY" \
+              'any(.[][]; .merged_at != null and .base.ref == "main" and .head.ref == "release/" + $version and .merge_commit_sha == $sha and .head.repo.full_name == $repository)')
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
   install:
     needs: targets
     name: Install dependencies (${{ matrix.id }})
@@ -103,8 +117,8 @@ jobs:
         if: runner.os == 'Windows'
         run: pnpm install --frozen-lockfile
       - run: pnpm test
-  build:
-    name: Build application (${{ matrix.id }})
+  desktop:
+    name: Build, desktop smoke and package proof (${{ matrix.id }})
     needs: [targets, install]
     strategy:
       fail-fast: false
@@ -128,52 +142,10 @@ jobs:
       - name: Install locked dependencies with native Windows links
         if: runner.os == 'Windows'
         run: pnpm install --frozen-lockfile
-      - run: |
+      - name: Build the same-commit application
+        run: |
           pnpm build
           git rev-parse HEAD > "$RUNNER_TEMP/build.commit"
-          tar -cf - packages/contract/dist packages/db/dist packages/electron/dist > "$RUNNER_TEMP/build.tar"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: application-build-${{ matrix.id }}-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/build.tar
-            ${{ runner.temp }}/build.commit
-          overwrite: true
-          if-no-files-found: error
-          compression-level: 0
-  desktop:
-    name: Desktop smoke (${{ matrix.id }})
-    needs: [targets, install, build]
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: ${{ runner.os == 'Windows' && 'pnpm' || '' }}
-      - uses: actions/cache/restore@v4
-        if: runner.os != 'Windows'
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.9.1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
-          fail-on-cache-miss: true
-      - name: Install locked dependencies with native Windows links
-        if: runner.os == 'Windows'
-        run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v4
-        with:
-          name: application-build-${{ matrix.id }}-${{ github.sha }}
-          path: ${{ runner.temp }}/build
-      - name: Restore the same-commit application
-        run: |
-          test "$(cat "$RUNNER_TEMP/build/build.commit")" = "$(git rev-parse HEAD)"
-          tar -xpf - < "$RUNNER_TEMP/build/build.tar"
       - name: Install desktop runtime dependencies
         if: runner.os == 'Linux'
         run: |
@@ -187,50 +159,10 @@ jobs:
         run: xvfb-run -a pnpm test:desktop
       - if: runner.os != 'Linux'
         run: pnpm test:desktop
-  package-proof:
-    name: Package proof (${{ matrix.id }})
-    needs: [targets, install, build]
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: ${{ runner.os == 'Windows' && 'pnpm' || '' }}
-      - uses: actions/cache/restore@v4
-        if: runner.os != 'Windows'
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.9.1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
-          fail-on-cache-miss: true
-      - name: Install locked dependencies with native Windows links
-        if: runner.os == 'Windows'
-        run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v4
-        with:
-          name: application-build-${{ matrix.id }}-${{ github.sha }}
-          path: ${{ runner.temp }}/build
-      - name: Restore the same-commit application
-        run: |
-          test "$(cat "$RUNNER_TEMP/build/build.commit")" = "$(git rev-parse HEAD)"
-          tar -xpf - < "$RUNNER_TEMP/build/build.tar"
-      - name: Install desktop runtime dependencies
-        if: runner.os == 'Linux'
-        run: |
-          pnpm exec playwright install-deps chromium
-          sudo apt-get install -y libgtk-3-0
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          unshare --user --map-root-user true
       - run: pnpm package:desktop
       - name: Launch the installed package natively
         env:
-          BUILD_COMMIT_FILE: ${{ runner.temp }}/build/build.commit
+          BUILD_COMMIT_FILE: ${{ runner.temp }}/build.commit
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a pnpm test:package
@@ -238,7 +170,9 @@ jobs:
             pnpm test:package
           fi
       - uses: actions/upload-artifact@v4
+        if: needs.targets.outputs.release == 'true'
         with:
+          retention-days: 1
           name: tested-installer-${{ matrix.id }}-${{ github.sha }}
           path: |
             release/*.deb
@@ -250,7 +184,7 @@ jobs:
           compression-level: 0
   acceptance:
     name: ${{ matrix.id }} build and acceptance
-    needs: [targets, install, checks, unit-tests, build, desktop, package-proof]
+    needs: [targets, install, checks, unit-tests, desktop]
     if: always() && needs.targets.result == 'success'
     strategy:
       fail-fast: false
@@ -264,6 +198,7 @@ jobs:
   stage:
     name: Verify and stage all release targets
     needs: [targets, acceptance]
+    if: needs.targets.outputs.release == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -281,8 +216,9 @@ jobs:
       - name: Validate and stage the full tested installer set
         run: node scripts/stage-release.mjs
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
+          retention-days: 7
+          compression-level: 0
           name: ${{ github.sha }}
           path: release/assets/*
           overwrite: true
