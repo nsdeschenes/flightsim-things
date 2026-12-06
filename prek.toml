@@ -21,5 +21,5 @@ hooks = [
     "**/*.md",
   ] } },
   { id = "react-doctor", name = "React Doctor", language = "system", entry = "pnpm run doctor", pass_filenames = false, always_run = true },
-  { id = "fallow", name = "Fallow", language = "system", entry = "pnpm run fallow:check", pass_filenames = false, always_run = true },
+  { id = "fallow", name = "Fallow", language = "system", entry = "pnpm run fallow:staged", pass_filenames = false, always_run = true },
 ]

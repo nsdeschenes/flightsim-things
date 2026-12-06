@@ -106,10 +106,10 @@ call `handle.close()` when finished.
 | `pnpm fmt:check`    | Checks formatting                                                           |
 
 Run `pnpm pre-commit:install` once after installing dependencies to enable the
-Prek hook in your checkout. The hook and desktop CI run full React Doctor and
-Fallow scans and fail on findings, including warnings. To run the same scans
-directly, use `pnpm run doctor` and `pnpm run fallow:check`. Fallow builds the
-shared declarations before checking the workspace.
+Prek hook in your checkout. The hook runs React Doctor and audits staged changes
+with Fallow. Desktop CI runs full scans and fails on findings, including warnings.
+To run the full scans locally, use `pnpm run doctor` and `pnpm run fallow:check`.
+The full Fallow scan builds the shared declarations first.
 
 Build before running the desktop test. On headless Linux, use
 `xvfb-run -a pnpm test:desktop`. Containers that cannot use Chromium's sandbox can
