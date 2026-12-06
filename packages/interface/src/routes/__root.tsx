@@ -136,12 +136,12 @@ const styles = stylex.create({
     fontWeight: typography.medium,
     color: {
       default: colors.textMuted,
-      ':hover': colors.text,
+      ':hover:not([aria-current="page"])': colors.text,
       ':is([aria-current="page"])': colors.onPrimary,
     },
     backgroundColor: {
       default: colors.transparent,
-      ':hover': colors.surfaceHover,
+      ':hover:not([aria-current="page"])': colors.surfaceHover,
       ':is([aria-current="page"])': colors.primary,
     },
     outlineColor: colors.focusRing,
