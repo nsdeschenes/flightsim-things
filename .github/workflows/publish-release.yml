@@ -48,9 +48,9 @@ jobs:
           git fetch origin main
           git merge-base --is-ancestor "$RELEASE_SHA" origin/main
           node scripts/check-release-version.mjs
-          gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_SHA/pulls" |
-            jq -e --arg branch "release/$VERSION" --arg sha "$RELEASE_SHA" \
-              'any(.[]; .merged_at != null and .base.ref == "main" and .head.ref == $branch and .merge_commit_sha == $sha)'
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$RELEASE_SHA/pulls" |
+            jq -se --arg version "$VERSION" --arg sha "$RELEASE_SHA" --arg repository "$GITHUB_REPOSITORY" \
+              'any(.[][]; .merged_at != null and .base.ref == "main" and .head.ref == "release/" + $version and .merge_commit_sha == $sha and .head.repo.full_name == $repository)'
           for workflow in desktop.yml scripts.yml; do
             gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" -f head_sha="$RELEASE_SHA" -f branch=main -f event=push |
               jq -e --arg sha "$RELEASE_SHA" \
@@ -70,10 +70,12 @@ jobs:
           ARTIFACT=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$RELEASE_SHA" --jq '.artifacts[0]')
           echo "$ARTIFACT" | jq -e --argjson run "$RUN_ID" --arg sha "$RELEASE_SHA" '.name == $sha and .expired == false and .workflow_run.id == $run and .workflow_run.head_sha == $sha'
           gh run download "$RUN_ID" --name "$RELEASE_SHA" --dir release/assets
-          node --input-type=module -e 'import targets from "./scripts/release-targets.json" with {type:"json"}; for (const id of Object.keys(targets)) console.log(id);' > "$RUNNER_TEMP/targets"
-          while read -r target; do
-            gh run download "$RUN_ID" --name "tested-installer-$target-$RELEASE_SHA" --dir "release/tested/$target"
-          done < "$RUNNER_TEMP/targets"
+          if [ ! -f release/assets/package-proofs.json ]; then
+            node --input-type=module -e 'import targets from "./scripts/release-targets.json" with {type:"json"}; for (const id of Object.keys(targets)) console.log(id);' > "$RUNNER_TEMP/targets"
+            while read -r target; do
+              gh run download "$RUN_ID" --name "tested-installer-$target-$RELEASE_SHA" --dir "release/tested/$target"
+            done < "$RUNNER_TEMP/targets"
+          fi
           node scripts/verify-release-assets.mjs
       - name: Install Craft
         run: |

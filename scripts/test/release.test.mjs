@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {test} from 'node:test';
@@ -89,7 +96,20 @@ test('staging and publication preserve the complete native tested installer set'
   fixture(cwd => {
     const packages = packageFixture(cwd);
     command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit});
+    rmSync(join(cwd, 'release/tested'), {recursive: true});
     command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: commit});
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(cwd, 'release/assets/package-proofs.json'), 'utf8')),
+      packages.map(({report}) => report)
+    );
+    assert.deepEqual(
+      readdirSync(join(cwd, 'release/assets')).sort(),
+      [
+        ...installers.map(([, , , filename]) => filename),
+        'SHA256SUMS',
+        'package-proofs.json',
+      ].sort()
+    );
     for (const {report, bytes} of packages) {
       assert.equal(
         readFileSync(join(cwd, 'release/assets', report.installer.filename), 'utf8'),
@@ -102,6 +122,12 @@ test('staging and publication preserve the complete native tested installer set'
         .map(({report}) => `${report.installer.sha256}  ${report.installer.filename}\n`)
         .join('')
     );
+    command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: 'abc'}, false);
+    command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: 'b'.repeat(40)}, false);
+  }));
+test('staging rejects failed, foreign or modified native proof records', () =>
+  fixture(cwd => {
+    const packages = packageFixture(cwd);
     for (const {proof, report} of packages) {
       for (const patch of [
         {status: 'failed'},
@@ -114,18 +140,73 @@ test('staging and publication preserve the complete native tested installer set'
       ]) {
         writeFileSync(proof, JSON.stringify({...report, ...patch}));
         command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit}, false);
-        command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: commit}, false);
       }
       writeFileSync(proof, JSON.stringify(report));
     }
     command(cwd, 'stage-release.mjs', {GITHUB_SHA: 'abc'}, false);
-    const asset = join(cwd, 'release/assets', packages[1].report.installer.filename);
-    writeFileSync(asset, 'changed');
-    command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: commit}, false);
-    command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit});
-    writeFileSync(join(cwd, 'release/assets/SHA256SUMS'), 'forged');
-    command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: commit}, false);
   }));
+for (const [target, , , filename] of installers) {
+  test(`publication rejects missing, foreign, duplicate or modified ${target} proofs and assets`, () =>
+    fixture(cwd => {
+      const packages = packageFixture(cwd);
+      command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit});
+      rmSync(join(cwd, 'release/tested'), {recursive: true});
+      const reports = packages.map(({report}) => report);
+      const index = reports.findIndex(report => report.target === target);
+      const report = reports[index];
+      const manifest = join(cwd, 'release/assets/package-proofs.json');
+      const fail = () =>
+        command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: commit}, false);
+      for (const patch of [
+        {status: 'failed'},
+        {commit: 'b'.repeat(40)},
+        {target: 'wrong-target'},
+        {runtime: {...report.runtime, arch: 'wrong'}},
+        {runtime: {...report.runtime, platform: 'wrong'}},
+        {installer: {...report.installer, sha256: 'bad'}},
+        {installer: {...report.installer, filename: 'foreign'}},
+      ]) {
+        writeFileSync(
+          manifest,
+          JSON.stringify(reports.with(index, {...report, ...patch}))
+        );
+        fail();
+      }
+      for (const invalid of [
+        {},
+        reports.filter(proof => proof.target !== target),
+        [...reports, report],
+        reports.with(index, reports[(index + 1) % reports.length]),
+      ]) {
+        writeFileSync(manifest, JSON.stringify(invalid));
+        fail();
+      }
+      rmSync(manifest);
+      fail();
+      writeFileSync(manifest, JSON.stringify(reports));
+      const asset = join(cwd, 'release/assets', filename);
+      writeFileSync(asset, 'changed installer');
+      fail();
+      rmSync(asset);
+      fail();
+      const {bytes} = packages[index];
+      writeFileSync(asset, bytes);
+      const foreign = join(cwd, 'release/assets', filename.replace('0.1.0', '0.2.0'));
+      writeFileSync(foreign, bytes);
+      fail();
+      rmSync(foreign);
+      const extra = join(cwd, 'release/assets/extra.json');
+      writeFileSync(extra, '{}');
+      fail();
+      rmSync(extra);
+      const checksum = join(cwd, 'release/assets/SHA256SUMS');
+      writeFileSync(checksum, 'forged');
+      fail();
+      rmSync(checksum);
+      fail();
+    }));
+}
+
 for (const [target, , , filename] of installers) {
   test(`release rejects missing, duplicate, stale and changed ${target} artifacts`, () =>
     fixture(cwd => {
@@ -183,6 +264,7 @@ test('Craft requires and publishes every registered target and its acceptance co
   }
   for (const name of [
     'package-proof.json',
+    'package-proofs.json',
     'flightsim-things-0.1.0-linux-amd64.deb',
     'flightsim-things-0.1.0-win32-ia32.exe',
     'flightsim-things-0.1.0-macos-x64.dmg',

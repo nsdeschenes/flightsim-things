@@ -49,13 +49,11 @@ export function verifiedInstallers(commit) {
       [installer.filename, 'package-proof.json'].sort(),
       'Require only the installer and its proof'
     );
-    verifyEvidence(
-      JSON.parse(readFileSync(join(directory, 'package-proof.json'), 'utf8')),
-      commit,
-      installer,
-      id
+    const report = JSON.parse(
+      readFileSync(join(directory, 'package-proof.json'), 'utf8')
     );
-    return {...installer, directory};
+    verifyEvidence(report, commit, installer, id);
+    return {...installer, directory, report};
   });
 }
 export const checksums = installers =>
