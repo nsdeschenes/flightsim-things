@@ -184,7 +184,7 @@ export function SceneryLibrary() {
               {query.isSuccess && filtered.length === 0 && (
                 <p>
                   {records.length === 0
-                    ? 'No scenery found. Save your Community folder and scan in Settings.'
+                    ? 'No scenery found. Save your Packages or Community folder and scan in Settings.'
                     : 'No scenery matches these filters. Clear filters to see your inventory.'}{' '}
                   <Link to="/settings">Open Settings</Link>
                 </p>
@@ -278,7 +278,7 @@ export function SceneryLibrary() {
                   <Section key={inventory.simulator} aria-label={label}>
                     <Heading as="h3">{label}</Heading>
                     {!inventory.scannedAt && (
-                      <p>Save your Community folder and scan to list installed addons.</p>
+                      <p>Save your Packages or Community folder and scan in Settings.</p>
                     )}
                     {(['airport', 'scenery'] as const).map(kind => {
                       const rows = simulatorRecords.filter(

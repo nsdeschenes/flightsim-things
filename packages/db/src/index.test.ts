@@ -159,3 +159,70 @@ test('serializes concurrent inventory transactions on the shared connection', as
     await rm(directory, {recursive: true, force: true});
   }
 });
+
+test('retains airport metadata only while the installed package folder stays the same', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'flightsim-db-airport-provider-'));
+  try {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const database = yield* openDatabase(join(directory, 'test.sqlite'));
+          const airport = {
+            simulator: 'msfs2020' as const,
+            folderName: addon.folderName,
+            sourceKey: 'scenery/airport.xml#airport:KAAA',
+            icaoCode: 'KAAA',
+            iataCode: null,
+            name: 'Scanned airport',
+            elevationMeters: null,
+            latitude: null,
+            longitude: null,
+          };
+          const enriched = {...airport, name: 'Enriched airport', elevationMeters: 120};
+          yield* database.replaceInventory('msfs2020', '/Community', [addon], [enriched]);
+          expect(
+            (yield* database.replaceInventory(
+              'msfs2020',
+              '/Community',
+              [addon],
+              [],
+              [addon.folderName]
+            )).airports
+          ).toEqual([enriched]);
+          expect(
+            (yield* database.replaceInventory(
+              'msfs2020',
+              '/Community',
+              [addon],
+              [airport]
+            )).airports
+          ).toEqual([enriched]);
+          const downloaded = {
+            ...addon,
+            folderPath: '/Packages/Official/Steam/sample-aircraft',
+          };
+          expect(
+            (yield* database.replaceInventory(
+              'msfs2020',
+              '/Packages',
+              [downloaded],
+              [],
+              [addon.folderName]
+            )).airports
+          ).toEqual([]);
+          yield* database.replaceInventory('msfs2020', '/Community', [addon], [enriched]);
+          expect(
+            (yield* database.replaceInventory(
+              'msfs2020',
+              '/Packages',
+              [downloaded],
+              [airport]
+            )).airports
+          ).toEqual([airport]);
+        })
+      )
+    );
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});

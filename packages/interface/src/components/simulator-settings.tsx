@@ -105,7 +105,7 @@ export function SimulatorSettings({
           name="communityPath"
           validators={{
             onDynamic: ({value}) =>
-              !value.trim() ? 'Enter a Community folder path.' : undefined,
+              !value.trim() ? 'Enter a Packages or Community folder path.' : undefined,
           }}
         >
           {field => (
@@ -120,7 +120,7 @@ export function SimulatorSettings({
                 {...stylex.props(feedbackStyles.label)}
                 htmlFor={`${inventory.simulator}-path`}
               >
-                Community folder
+                Packages or Community folder
               </Field.Label>
               <Controls>
                 <FieldControl
@@ -134,7 +134,7 @@ export function SimulatorSettings({
                     mutation.reset();
                   }}
                   disabled={busy}
-                  placeholder="Enter the full Community folder path"
+                  placeholder="Enter the full folder path"
                 />
                 <Button type="submit" disabled={busy || !path.trim()}>
                   {activity.kind === 'saving' ? 'Saving…' : 'Save path'}
@@ -171,14 +171,13 @@ export function SimulatorSettings({
       <div aria-live="polite" {...stylex.props(styles.feedback)}>
         {dirty && <p>Save the path before scanning.</p>}
         {activity.kind === 'saved' && (
-          <p {...stylex.props(feedbackStyles.success)}>Community folder saved.</p>
+          <p {...stylex.props(feedbackStyles.success)}>Package folder saved.</p>
         )}
         {activity.kind === 'scanned' && (
           <p>
             Scan complete. Found{' '}
-            <span {...stylex.props(styles.data)}>{inventory.addons.length}</span> addons.
-            Skipped <span {...stylex.props(styles.data)}>{activity.warnings.length}</span>{' '}
-            folders.
+            <span {...stylex.props(styles.data)}>{inventory.addons.length}</span>{' '}
+            {inventory.addons.length === 1 ? 'addon' : 'addons'}.
           </p>
         )}
         {activity.kind === 'enriched' && (
@@ -200,11 +199,13 @@ export function SimulatorSettings({
         )}
         {activity.kind === 'scanned' && activity.warnings.length > 0 && (
           <Collapsible.Root>
-            <Collapsible.Trigger render={<Button />}>Skipped folders</Collapsible.Trigger>
+            <Collapsible.Trigger render={<Button />}>
+              Scan warnings ({activity.warnings.length})
+            </Collapsible.Trigger>
             <Collapsible.Panel>
               <ul>
                 {activity.warnings.map(warning => (
-                  <li key={warning.folderName}>
+                  <li key={`${warning.folderName}/${warning.message}`}>
                     <span {...stylex.props(styles.data)}>{warning.folderName}</span>:{' '}
                     {warning.message}
                   </li>

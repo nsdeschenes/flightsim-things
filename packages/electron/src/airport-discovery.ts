@@ -65,7 +65,7 @@ function layoutPaths(value: unknown): string[] {
   });
 }
 
-const readPackageFile = Effect.fn(function* (root: string, path: string) {
+const packageFilePath = Effect.fn(function* (root: string, path: string) {
   const filename = yield* fileSystem(() => realpath(join(root, path)));
   yield* validate(() => {
     const contained = relative(root, filename);
@@ -73,6 +73,11 @@ const readPackageFile = Effect.fn(function* (root: string, path: string) {
       throw new Error('Airport metadata must stay inside its package.');
     }
   });
+  return filename;
+});
+
+const readPackageFile = Effect.fn(function* (root: string, path: string) {
+  const filename = yield* packageFilePath(root, path);
   return yield* fileSystem(() => readFile(filename));
 });
 
@@ -152,9 +157,7 @@ export const discoverAirports = Effect.fn(function* (addon: Addon) {
       return {
         airports: [],
         complete: false,
-        warnings: [
-          'Airport discovery needs layout.json. Previous airports were retained.',
-        ],
+        warnings: ['Airport discovery needs layout.json.'],
       };
     }
     const paths = yield* validate(() =>
@@ -177,10 +180,13 @@ export const discoverAirports = Effect.fn(function* (addon: Addon) {
         });
       }
       selected.add(key);
-      const bytes = yield* readPackageFile(root, path);
-      const document = key.endsWith('.xml')
-        ? yield* validate(() => parseXml(bytes, path))
-        : null;
+      let document: Document | null = null;
+      if (key.endsWith('.xml')) {
+        const bytes = yield* readPackageFile(root, path);
+        document = yield* validate(() => parseXml(bytes, path));
+      } else {
+        yield* packageFilePath(root, path);
+      }
       if (service && service[1] !== 'shared') {
         airports.push(observation(addon, key, service[1].toUpperCase()));
       } else if (document) {
@@ -197,9 +203,7 @@ export const discoverAirports = Effect.fn(function* (addon: Addon) {
     return {
       airports,
       complete: true,
-      warnings: hasCompiledScenery
-        ? ['Compiled scenery is not decoded. Airport coverage may be incomplete.']
-        : [],
+      warnings: [],
     };
   }).pipe(
     Effect.catch(error =>
@@ -208,8 +212,8 @@ export const discoverAirports = Effect.fn(function* (addon: Addon) {
         complete: false,
         warnings: [
           error instanceof Error
-            ? `Airport discovery failed. ${error.message} Previous airports were retained.`
-            : 'Airport discovery failed. Previous airports were retained.',
+            ? `Airport discovery failed. ${error.message}`
+            : 'Airport discovery failed.',
         ],
       } satisfies AirportDiscovery)
     )

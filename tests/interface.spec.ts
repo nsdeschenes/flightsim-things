@@ -70,10 +70,10 @@ test('desktop queries cache reads and publish mutations across routes while offl
   await expect(simulator.getByRole('alert')).toHaveText('Folder unavailable');
   await simulator.getByRole('textbox').fill('/Community');
   await simulator.getByRole('textbox').press('Enter');
-  await expect(simulator.getByText('Community folder saved.')).toBeVisible();
+  await expect(simulator.getByText('Package folder saved.')).toBeVisible();
   await simulator.getByRole('button', {name: 'Scan addons'}).click();
   await expect(simulator.getByText('Scan complete.', {exact: false})).toBeVisible();
-  const disclosure = simulator.getByRole('button', {name: 'Skipped folders'});
+  const disclosure = simulator.getByRole('button', {name: 'Scan warnings (1)'});
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
   await disclosure.focus();
   await page.keyboard.press('Enter');
@@ -153,17 +153,21 @@ test('path forms validate on submit and keep simulator drafts and pending action
   await expect(first.getByRole('button', {name: 'Scan addons'})).toBeDisabled();
   await path.evaluate(input => input.closest('form')!.requestSubmit());
   await expect(path).toHaveAttribute('aria-invalid', 'true');
-  await expect(first.getByText('Enter a Community folder path.')).toBeVisible();
+  await expect(
+    first.getByText('Enter a Packages or Community folder path.')
+  ).toBeVisible();
   await path.fill('/New');
   await expect(path).not.toHaveAttribute('aria-invalid', 'true');
-  await expect(first.getByText('Enter a Community folder path.')).toBeHidden();
+  await expect(
+    first.getByText('Enter a Packages or Community folder path.')
+  ).toBeHidden();
   await second.getByLabel('Community folder').fill('/Other');
   await path.press('Enter');
   await expect(first.getByRole('button', {name: 'Saving…'})).toBeDisabled();
   await expect(path).toBeDisabled();
   await expect(second.getByLabel('Community folder')).toBeEnabled();
   await page.evaluate(() => (window as unknown as {finishSave: () => void}).finishSave());
-  await expect(first.getByText('Community folder saved.')).toBeVisible();
+  await expect(first.getByText('Package folder saved.')).toBeVisible();
   await expect(first.getByRole('button', {name: 'Scan addons'})).toBeEnabled();
   await expect(second.getByLabel('Community folder')).toHaveValue('/Other');
   await expect(second.getByRole('button', {name: 'Scan addons'})).toBeDisabled();
