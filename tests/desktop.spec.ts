@@ -184,6 +184,9 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await page.getByRole('link', {name: 'Settings', exact: true}).click();
       const msfs2020 = page.getByRole('region', {name: 'MSFS 2020', exact: true});
       const msfs2024 = page.getByRole('region', {name: 'MSFS 2024', exact: true});
+      const openAip = page.getByRole('region', {name: 'OpenAIP settings'});
+      const enrich2024 = openAip.getByRole('group', {name: 'MSFS 2024', exact: true});
+      await expect(openAip.getByRole('button', {name: 'Enrich airports'})).toHaveCount(0);
       await expect(msfs2020.locator('label', {hasText: 'Community folder'})).toHaveCSS(
         'font-family',
         /^"Share Tech Mono",/
@@ -284,9 +287,9 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(
         page.getByRole('button', {name: 'Save API key', exact: true})
       ).toBeDisabled();
-      await msfs2024.getByRole('button', {name: 'Enrich airports'}).click();
+      await enrich2024.getByRole('button', {name: 'Enrich airports'}).click();
       await expect(
-        msfs2024.getByText('Updated 1 airports.', {exact: false})
+        enrich2024.getByText('Updated 1 airports.', {exact: false})
       ).toBeVisible();
       await app.evaluate(({safeStorage}) => {
         safeStorage.isEncryptionAvailable = () => true;
@@ -296,9 +299,9 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await page.getByRole('button', {name: 'Save API key', exact: true}).click();
       await expect(page.getByText('API key saved.', {exact: true})).toBeVisible();
       await expect(page.getByLabel('OpenAIP API key')).toHaveValue('');
-      await msfs2024.getByRole('button', {name: 'Enrich airports'}).click();
+      await enrich2024.getByRole('button', {name: 'Enrich airports'}).click();
       await expect(
-        msfs2024.getByText('Updated 1 airports.', {exact: false})
+        enrich2024.getByText('Updated 1 airports.', {exact: false})
       ).toBeVisible();
       await page.getByRole('link', {name: 'Scenery', exact: true}).click();
       const map = page.getByTestId('scenery-map');
@@ -327,7 +330,13 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(msfs2020.getByRole('alert')).toContainText(
         'Could not read package folder'
       );
-      await expectInventoryCell(page, 'Desktop Aircraft');
+      await expect(msfs2020.getByText(/Last scan/)).toHaveCount(0);
+      await expect(openAip.getByRole('group', {name: 'MSFS 2020'})).toHaveCount(0);
+      await page.getByRole('link', {name: 'Home', exact: true}).click();
+      await expect(
+        page.getByRole('cell', {name: 'Desktop Airport', exact: true})
+      ).toBeVisible();
+      await expect(msfs2020).toHaveCount(0);
       expect(
         await page.evaluate(async () => {
           const library = await window.desktop!.getAddonLibrary();
@@ -358,7 +367,13 @@ test('desktop scans and persists simulator inventories through the isolated prel
           .getByRole('region', {name: 'MSFS 2020', exact: true})
           .getByLabel('Community folder')
       ).toHaveValue(join(directory, 'missing'));
-      await expectInventoryCell(reopened, 'Desktop Aircraft');
+      await reopened.getByRole('link', {name: 'Home', exact: true}).click();
+      await expect(
+        reopened.getByRole('cell', {name: 'Desktop Airport', exact: true})
+      ).toBeVisible();
+      await expect(
+        reopened.getByRole('region', {name: 'MSFS 2020', exact: true})
+      ).toHaveCount(0);
       await reopened.getByRole('link', {name: 'Scenery', exact: true}).click();
       await reopened.getByRole('button', {name: 'Enriched airport', exact: true}).click();
       await expect(
@@ -371,9 +386,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
       ).toBeVisible();
       await reopened.getByRole('link', {name: 'Settings', exact: true}).click();
       await expect(reopened.getByLabel('OpenAIP API key')).toHaveValue('');
-      await expect(
-        reopened.getByText('An API key is saved for both simulators.')
-      ).toBeVisible();
+      await expect(reopened.getByText('An OpenAIP API key is saved.')).toBeVisible();
       await app.evaluate(() => {
         globalThis.fetch = async (_url, init) => {
           if (
@@ -386,10 +399,11 @@ test('desktop scans and persists simulator inventories through the isolated prel
           );
         };
       });
-      await reopened
-        .getByRole('region', {name: 'MSFS 2024', exact: true})
-        .getByRole('button', {name: 'Enrich airports'})
-        .click();
+      const reopenedEnrich2024 = reopened
+        .getByRole('region', {name: 'OpenAIP settings'})
+        .getByRole('group', {name: 'MSFS 2024', exact: true})
+        .getByRole('button', {name: 'Enrich airports'});
+      await reopenedEnrich2024.click();
       await expect(
         reopened.getByText('Updated 0 airports.', {exact: false})
       ).toBeVisible();
@@ -398,17 +412,41 @@ test('desktop scans and persists simulator inventories through the isolated prel
         reopened.getByText('Saved API key removed.', {exact: true})
       ).toBeVisible();
       await expect(reopened.getByText('No API key is saved.')).toBeVisible();
-      await expect(
-        reopened
-          .getByRole('region', {name: 'MSFS 2024', exact: true})
-          .getByRole('button', {name: 'Enrich airports'})
-      ).toBeDisabled();
+      await expect(reopenedEnrich2024).toBeDisabled();
       await expect(
         reopened
           .getByRole('region', {name: 'MSFS 2024', exact: true})
           .getByLabel('Community folder')
       ).toHaveValue(packages2024);
       await expectInventoryCell(reopened, 'Desktop Airport', 'Scenery');
+
+      const reopened2020 = reopened.getByRole('region', {name: 'MSFS 2020', exact: true});
+      const emptyPath = join(directory, 'empty-community');
+      await mkdir(emptyPath);
+      await reopened2020.getByLabel('Community folder').fill(emptyPath);
+      await reopened2020.getByRole('button', {name: 'Save path'}).click();
+      await reopened2020.getByRole('button', {name: 'Scan addons'}).click();
+      await expect(
+        reopened2020.getByText('Scan complete. Found 0 addons.')
+      ).toBeVisible();
+      await reopened.getByRole('link', {name: 'Home', exact: true}).click();
+      await expect(
+        reopened2020.getByText('No addons found in the last scan.')
+      ).toBeVisible();
+      await reopened.getByRole('link', {name: 'Settings', exact: true}).click();
+      const reopened2024 = reopened.getByRole('region', {name: 'MSFS 2024', exact: true});
+      await reopened2024.getByLabel('Community folder').fill(emptyPath);
+      await reopened2024.getByRole('button', {name: 'Save path'}).click();
+      await expect(reopened2024.getByText('Package folder saved.')).toBeVisible();
+      await reopened.getByRole('link', {name: 'Scenery', exact: true}).click();
+      await expect(
+        reopened.getByText('No scenery found in the last scan.')
+      ).toBeVisible();
+      await expect(reopened2020).toBeVisible();
+      await expect(reopened2024).toHaveCount(0);
+      await expect(reopened.getByRole('button', {name: 'Enriched airport'})).toHaveCount(
+        0
+      );
     } finally {
       await app.close();
     }

@@ -38,20 +38,25 @@ test('desktop queries cache reads and publish mutations across routes while offl
           inventory.communityPath = path;
           return structuredClone(inventory);
         },
-        scanAddons: async (simulator: string) => ({
-          inventory: {
-            ...library.find(item => item.simulator === simulator),
-            addons: [
-              {
-                folderName: 'sample',
-                folderPath: '/Community/sample',
-                name: 'Cached airport',
-                contentType: 'SCENERY',
-              },
-            ],
-          },
-          warnings: [{folderName: 'broken-addon', message: 'Invalid manifest'}],
-        }),
+        scanAddons: async (simulator: string) => {
+          const inventory = library.find(item => item.simulator === simulator)!;
+          return {
+            inventory: {
+              ...inventory,
+              scannedPath: inventory.communityPath,
+              scannedAt: '2026-12-06',
+              addons: [
+                {
+                  folderName: 'sample',
+                  folderPath: '/Community/sample',
+                  name: 'Cached airport',
+                  contentType: 'SCENERY',
+                },
+              ],
+            },
+            warnings: [{folderName: 'broken-addon', message: 'Invalid manifest'}],
+          };
+        },
         saveOpenAipKey: async () => ({saved: true, available: true}),
         removeOpenAipKey: async () => ({saved: false, available: true}),
       },
@@ -59,6 +64,8 @@ test('desktop queries cache reads and publish mutations across routes while offl
   });
   await page.goto('http://127.0.0.1:5173');
   await expect(page.getByRole('status')).toHaveText('Runtime ready. Database connected.');
+  await expect(page.getByText(/Save your Packages or Community folder/)).toBeVisible();
+  await expect(page.getByRole('region', {name: /^MSFS/})).toHaveCount(0);
   expect(
     await page.evaluate(() => (window as unknown as {calls: unknown}).calls)
   ).toEqual({health: 1, library: 1, key: 0, saves: 0});
@@ -71,6 +78,9 @@ test('desktop queries cache reads and publish mutations across routes while offl
   await simulator.getByRole('textbox').fill('/Community');
   await simulator.getByRole('textbox').press('Enter');
   await expect(simulator.getByText('Package folder saved.')).toBeVisible();
+  await page.getByRole('link', {name: 'Home', exact: true}).click();
+  await expect(page.getByRole('region', {name: /^MSFS/})).toHaveCount(0);
+  await page.getByRole('link', {name: 'Settings', exact: true}).click();
   await simulator.getByRole('button', {name: 'Scan addons'}).click();
   await expect(simulator.getByText('Scan complete.', {exact: false})).toBeVisible();
   const disclosure = simulator.getByRole('button', {name: 'Scan warnings (1)'});
@@ -93,11 +103,16 @@ test('desktop queries cache reads and publish mutations across routes while offl
   await expect(
     page.getByRole('cell', {name: 'Cached airport', exact: true})
   ).toBeVisible();
+  await expect(page.getByRole('region', {name: 'MSFS 2024', exact: true})).toHaveCount(0);
+  await page.getByRole('combobox', {name: 'Simulator'}).click();
+  await expect(page.getByRole('option', {name: 'MSFS 2020', exact: true})).toBeVisible();
+  await expect(page.getByRole('option', {name: 'MSFS 2024', exact: true})).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.getByRole('link', {name: 'Settings', exact: true}).click();
   await expect(simulator.getByRole('textbox')).toHaveValue('/Community');
   await page.getByLabel('OpenAIP API key', {exact: true}).fill('session-secret');
   await page.getByRole('button', {name: 'Save API key', exact: true}).click();
-  await expect(page.getByText('An API key is saved for both simulators.')).toBeVisible();
+  await expect(page.getByText('An OpenAIP API key is saved.')).toBeVisible();
   await expect(page.getByLabel('OpenAIP API key', {exact: true})).toHaveValue('');
   await page.getByRole('button', {name: 'Remove saved key'}).click();
   await expect(page.getByText('No API key is saved.')).toBeVisible();
@@ -180,8 +195,8 @@ test('session key clears on leaving Settings, survives failed mutations and enri
     const library = ['msfs2020', 'msfs2024'].map(simulator => ({
       simulator,
       communityPath: '/Community',
-      scannedPath: null,
-      scannedAt: null,
+      scannedPath: '/Community',
+      scannedAt: '2026-12-06',
       addons: [],
       airports: [{folderName: 'airport', sourceKey: 'airport', icaoCode: 'CYUL'}],
     }));
@@ -197,6 +212,9 @@ test('session key clears on leaving Settings, survives failed mutations and enri
         enrichAirports: async (simulator: string, key?: string) => {
           enrichments.push({simulator, key});
           if (enrichments.length === 1) {
+            await new Promise<void>(resolve =>
+              Object.assign(window, {finishEnrichment: resolve})
+            );
             throw new Error('Enrichment unavailable');
           }
           return {
@@ -224,8 +242,9 @@ test('session key clears on leaving Settings, survives failed mutations and enri
   });
   await page.goto('http://127.0.0.1:5173/#/settings');
   const key = page.getByLabel('OpenAIP API key', {exact: true});
-  const first = page.getByRole('region', {name: 'MSFS 2020', exact: true});
-  const second = page.getByRole('region', {name: 'MSFS 2024', exact: true});
+  const openAip = page.getByRole('region', {name: 'OpenAIP settings'});
+  const first = openAip.getByRole('group', {name: 'MSFS 2020', exact: true});
+  const second = openAip.getByRole('group', {name: 'MSFS 2024', exact: true});
   await expect(first.getByRole('button', {name: 'Enrich airports'})).toBeDisabled();
   await key.fill('  ');
   await key.evaluate(input => input.closest('form')!.requestSubmit());
@@ -239,7 +258,14 @@ test('session key clears on leaving Settings, survives failed mutations and enri
   await expect(first.getByRole('button', {name: 'Enrich airports'})).toBeDisabled();
   await key.fill(' session-secret ');
   await first.getByRole('button', {name: 'Enrich airports'}).click();
+  const firstSetup = page.getByRole('region', {name: 'MSFS 2020', exact: true});
+  await expect(firstSetup.getByRole('button', {name: 'Scan addons'})).toBeDisabled();
+  await expect(second.getByRole('button', {name: 'Enrich airports'})).toBeEnabled();
+  await page.evaluate(() =>
+    (window as unknown as {finishEnrichment: () => void}).finishEnrichment()
+  );
   await expect(first.getByRole('alert')).toHaveText('Enrichment unavailable');
+  await expect(firstSetup.getByRole('button', {name: 'Scan addons'})).toBeEnabled();
   await expect(key).toHaveValue(' session-secret ');
   await second.getByRole('button', {name: 'Enrich airports'}).click();
   await expect(second.getByText('Updated 1 airports.', {exact: false})).toBeVisible();
@@ -316,7 +342,7 @@ test('unavailable secure storage blocks saving while keeping session input', asy
   ).toBeDisabled();
   await key.evaluate(input => input.closest('form')!.requestSubmit());
   await expect(key).toHaveValue('session-secret');
-  await expect(page.getByRole('button', {name: 'Enrich airports'})).toBeDisabled();
+  await expect(page.getByRole('button', {name: 'Enrich airports'})).toHaveCount(0);
   expect(
     await page.evaluate(() =>
       (window as unknown as {getSaveCalls: () => number}).getSaveCalls()

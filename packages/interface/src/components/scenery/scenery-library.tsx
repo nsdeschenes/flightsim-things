@@ -9,10 +9,10 @@ import {spacing} from '../../styles/spacing.stylex';
 import {radii} from '../../styles/radii.stylex';
 import {typography} from '../../styles/typography.stylex';
 
-import {useForm} from '@tanstack/react-form';
+import {useForm, useStore} from '@tanstack/react-form';
 import {useQuery} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {desktopQueries} from '../../queries';
 import {Button} from '../button';
 import {Controls} from '../controls';
@@ -27,14 +27,34 @@ import {
   TableHeaderCell,
   TableCell,
 } from '../table';
-import {installations, locationGroups, simulatorLabel, type Installation} from './model';
+import {installations, locationGroups, type Installation} from './model';
+import {simulatorLabel} from '../../library';
 import {SceneryMap} from './scenery-map';
 
 export function SceneryLibrary() {
-  const query = useQuery(desktopQueries.library);
+  const query = useQuery(desktopQueries.scannedLibrary);
   const records = useMemo(() => installations(query.data ?? []), [query.data]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const form = useForm({defaultValues: {search: '', simulator: 'all', location: 'all'}});
+  const simulator = useStore(form.store, state => state.values.simulator);
+  const simulatorItems = useMemo(
+    () => ({
+      all: 'All simulators',
+      ...Object.fromEntries(
+        (query.data ?? []).map(inventory => [
+          inventory.simulator,
+          simulatorLabel(inventory.simulator),
+        ])
+      ),
+    }),
+    [query.data]
+  );
+  const activeSimulator = simulator in simulatorItems ? simulator : 'all';
+  useEffect(() => {
+    if (simulator !== activeSimulator) {
+      form.setFieldValue('simulator', activeSimulator);
+    }
+  }, [form, simulator, activeSimulator]);
 
   return (
     <>
@@ -95,13 +115,9 @@ export function SceneryLibrary() {
                   Simulator
                 </Field.Label>
                 <FilterSelect
-                  items={{
-                    all: 'All simulators',
-                    msfs2020: 'MSFS 2020',
-                    msfs2024: 'MSFS 2024',
-                  }}
+                  items={simulatorItems}
                   name={field.name}
-                  value={field.state.value}
+                  value={activeSimulator}
                   onValueChange={field.handleChange}
                   onBlur={field.handleBlur}
                 />
@@ -142,7 +158,7 @@ export function SceneryLibrary() {
           const search = filters.search.trim().toLocaleLowerCase();
           const filtered = records.filter(
             record =>
-              (filters.simulator === 'all' || record.simulator === filters.simulator) &&
+              (activeSimulator === 'all' || record.simulator === activeSimulator) &&
               (filters.location === 'all' ||
                 (filters.location === 'mapped'
                   ? record.position !== null
@@ -184,15 +200,18 @@ export function SceneryLibrary() {
               {query.isSuccess && filtered.length === 0 && (
                 <p>
                   {records.length === 0
-                    ? 'No scenery found. Save your Packages or Community folder and scan in Settings.'
+                    ? query.data?.length
+                      ? 'No scenery found in the last scan.'
+                      : 'No scenery found. Save your Packages or Community folder and scan in Settings.'
                     : 'No scenery matches these filters. Clear filters to see your inventory.'}{' '}
                   <Link to="/settings">Open Settings</Link>
                 </p>
               )}
               {filtered.length > 0 && mappedCount === 0 && (
                 <p>
-                  No coordinates available for this view. Scan and enrich airports in
-                  Settings. Scenery packages have no airport point.
+                  No coordinates available for this view. Scan in Settings, then enrich
+                  airports under OpenAIP in Settings. Scenery packages have no airport
+                  point.
                 </p>
               )}
               <Section aria-label="Installation details">
@@ -237,7 +256,7 @@ export function SceneryLibrary() {
                       <dd {...stylex.props(selected.position !== null && styles.data)}>
                         {selected.position
                           ? `${selected.position[1]}, ${selected.position[0]}`
-                          : 'Unavailable. Enrich airports in Settings to look up missing locations.'}
+                          : 'Unavailable. Enrich airports under OpenAIP in Settings to look up missing locations.'}
                       </dd>
                     </dl>
                     {coincident.length > 1 && (
@@ -277,9 +296,6 @@ export function SceneryLibrary() {
                 return (
                   <Section key={inventory.simulator} aria-label={label}>
                     <Heading as="h3">{label}</Heading>
-                    {!inventory.scannedAt && (
-                      <p>Save your Packages or Community folder and scan in Settings.</p>
-                    )}
                     {(['airport', 'scenery'] as const).map(kind => {
                       const rows = simulatorRecords.filter(
                         record => record.kind === kind
@@ -359,9 +375,7 @@ export function SceneryLibrary() {
                         </TableContainer>
                       );
                     })}
-                    {inventory.scannedAt && !simulatorRecords.length && (
-                      <p>No scenery found in this view.</p>
-                    )}
+                    {!simulatorRecords.length && <p>No scenery found in this view.</p>}
                   </Section>
                 );
               })}
