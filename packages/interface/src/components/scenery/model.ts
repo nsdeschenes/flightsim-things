@@ -6,7 +6,7 @@ import type {
 } from '@flightsim-things/contract';
 
 export type Position = [longitude: number, latitude: number];
-type InstallationBase = {
+export type InstallationBase = {
   id: string;
   simulator: SimulatorId;
   folderName: string;
@@ -20,14 +20,13 @@ export type Installation = InstallationBase &
     | {kind: 'scenery'; package: Addon; position: null}
   );
 
+function isCoordinate(value: number | null, limit: number): value is number {
+  return value !== null && Number.isFinite(value) && Math.abs(value) <= limit;
+}
+
 function airportPosition(airport: Airport): Position | null {
   const {longitude, latitude} = airport;
-  return typeof longitude === 'number' &&
-    Number.isFinite(longitude) &&
-    Math.abs(longitude) <= 180 &&
-    typeof latitude === 'number' &&
-    Number.isFinite(latitude) &&
-    Math.abs(latitude) <= 90
+  return isCoordinate(longitude, 180) && isCoordinate(latitude, 90)
     ? [longitude, latitude]
     : null;
 }

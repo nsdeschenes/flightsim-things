@@ -61,6 +61,27 @@ function airportIdentity(airport: Airport) {
   );
 }
 
+function preferredValue<T>(incoming: T | null, previous: T | null | undefined) {
+  return incoming ?? previous ?? null;
+}
+
+function mergeAirportMetadata(
+  airport: Airport,
+  previous: Airport | undefined,
+  simulator: SimulatorId
+): Airport {
+  return {
+    ...airport,
+    simulator,
+    icaoCode: preferredValue(airport.icaoCode, previous?.icaoCode),
+    iataCode: preferredValue(airport.iataCode, previous?.iataCode),
+    name: previous?.name ?? airport.name,
+    elevationMeters: preferredValue(airport.elevationMeters, previous?.elevationMeters),
+    latitude: preferredValue(airport.latitude, previous?.latitude),
+    longitude: preferredValue(airport.longitude, previous?.longitude),
+  };
+}
+
 export function openDatabase(
   path: string
 ): Effect.Effect<AddonDatabase, DatabaseError, Scope.Scope> {
@@ -81,21 +102,16 @@ export function openDatabase(
       return Effect.uninterruptibleMask(restore =>
         Effect.gen(function* () {
           yield* native('begin transaction', () => db.run('BEGIN'));
-          const result = yield* restore(body).pipe(
+          return yield* restore(body).pipe(
+            Effect.flatMap(result =>
+              native('commit transaction', () => db.run('COMMIT')).pipe(Effect.as(result))
+            ),
             Effect.catchCause(cause =>
               native('rollback transaction', () => db.run('ROLLBACK')).pipe(
                 Effect.flatMap(() => Effect.failCause(cause))
               )
             )
           );
-          yield* native('commit transaction', () => db.run('COMMIT')).pipe(
-            Effect.catchCause(cause =>
-              native('rollback transaction', () => db.run('ROLLBACK')).pipe(
-                Effect.flatMap(() => Effect.failCause(cause))
-              )
-            )
-          );
-          return result;
         })
       );
     }
@@ -221,17 +237,9 @@ export function openDatabase(
                           row.icaoCode === airport.icaoCode))
                   );
                   yield* native('insert airport', () =>
-                    db.insert(schema.airports).values({
-                      ...airport,
-                      simulator,
-                      icaoCode: airport.icaoCode ?? previous?.icaoCode ?? null,
-                      iataCode: airport.iataCode ?? previous?.iataCode ?? null,
-                      name: previous?.name ?? airport.name,
-                      elevationMeters:
-                        airport.elevationMeters ?? previous?.elevationMeters ?? null,
-                      latitude: airport.latitude ?? previous?.latitude ?? null,
-                      longitude: airport.longitude ?? previous?.longitude ?? null,
-                    })
+                    db
+                      .insert(schema.airports)
+                      .values(mergeAirportMetadata(airport, previous, simulator))
                   );
                 }
                 yield* native('save scan settings', () =>

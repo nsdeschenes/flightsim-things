@@ -31,7 +31,11 @@ export const desktopQueries = {
   }),
 };
 
-export const simulatorMutationOptions = <TData, TVariables>(
+export const simulatorMutationOptions = <
+  TData extends {inventory: SimulatorInventory},
+  TVariables = void,
+>(
+  queryClient: QueryClient,
   simulator: SimulatorId,
   mutationFn: MutationFunction<TData, TVariables>
 ) =>
@@ -39,9 +43,10 @@ export const simulatorMutationOptions = <TData, TVariables>(
     mutationKey: ['desktop', 'simulator', simulator],
     scope: {id: simulator},
     mutationFn,
+    onSuccess: result => updateLibraryInventory(queryClient, result.inventory),
   });
 
-export async function updateLibraryInventory(
+async function updateLibraryInventory(
   queryClient: QueryClient,
   inventory: SimulatorInventory
 ) {

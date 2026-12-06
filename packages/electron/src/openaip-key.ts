@@ -9,7 +9,7 @@ import type {OpenAipKeyStatus} from '@flightsim-things/contract';
 import {parseOpenAipKey} from './airport-enrichment.js';
 import {KeyStoreError, validate} from './errors.js';
 
-interface KeyEncryption {
+export interface KeyEncryption {
   available(): boolean;
   encrypt(key: string): Buffer;
   decrypt(bytes: Buffer): string;

@@ -1,0 +1,59 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "minimumVersion": "3.52.0",
+  "failOnParseError": true,
+  "entry": ["packages/electron/src/preload.ts"],
+  "supportEntry": [
+    "scripts/bump-version.mjs",
+    "scripts/check-release-version.mjs",
+    "scripts/verify-release-assets.mjs",
+    "scripts/test/*.test.mjs"
+  ],
+  "includeEntryExports": true,
+  "ignoreExports": [
+    {"file": "packages/interface/src/routeTree.gen.ts", "exports": ["RootRouteChildren"]}
+  ],
+  "ignoreUnresolvedImports": ["./renderer/index.html"],
+  "ignoreBinaries": ["dpkg-deb"],
+  "duplicates": {
+    "near": true,
+    "crossLanguage": true,
+    "ignore": ["packages/interface/src/routeTree.gen.ts"]
+  },
+  "health": {
+    "ignore": ["packages/interface/src/routeTree.gen.ts"]
+  },
+  "boundaries": {
+    "zones": [
+      {"name": "renderer", "patterns": ["packages/interface/src/**"]},
+      {"name": "contract", "patterns": ["packages/contract/src/**"]},
+      {"name": "electron", "patterns": ["packages/electron/src/**"]},
+      {"name": "database", "patterns": ["packages/db/src/**"]}
+    ],
+    "rules": [
+      {"from": "renderer", "allow": ["contract"]},
+      {"from": "contract", "allow": []},
+      {"from": "database", "allow": ["contract"]},
+      {"from": "electron", "allow": ["contract", "database"]}
+    ]
+  },
+  "rulePacks": ["fallow-rules.json"],
+  "rules": {
+    "package-cycle": "error",
+    "re-export-cycle": "error",
+    "require-suppression-reason": "error",
+    "stale-suppressions": "error",
+    "test-only-branch": "error",
+    "unused-dev-dependencies": "error"
+  },
+  "typeAware": {
+    "enabled": true,
+    "projects": [
+      "packages/contract/tsconfig.json",
+      "packages/db/tsconfig.json",
+      "packages/electron/tsconfig.json",
+      "packages/interface/tsconfig.json",
+      "tsconfig.json"
+    ]
+  }
+}

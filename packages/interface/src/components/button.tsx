@@ -9,6 +9,8 @@ import type {ComponentPropsWithRef, ReactElement} from 'react';
 export type ButtonProps = ComponentPropsWithRef<typeof BaseButton>;
 
 export function Button({className, ...props}: ButtonProps): ReactElement {
+  const selected = String(props['aria-pressed']) === 'true';
+  const resolveClassName = typeof className === 'function' ? className : () => className;
   return (
     <BaseButton
       {...props}
@@ -18,11 +20,10 @@ export function Button({className, ...props}: ButtonProps): ReactElement {
             controlStyles.root,
             styles.root,
             props.type === 'submit' && styles.primary,
-            (props['aria-pressed'] === true || props['aria-pressed'] === 'true') &&
-              styles.selected,
+            selected && styles.selected,
             state.disabled && styles.disabled
           ).className,
-          typeof className === 'function' ? className(state) : className
+          resolveClassName(state)
         )
       }
     />

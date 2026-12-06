@@ -7,7 +7,7 @@ import {DOMParser} from '@xmldom/xmldom';
 
 import type {Addon, Airport} from '@flightsim-things/contract';
 
-import {fileSystem, validate} from './errors.js';
+import {fileSystem, ValidationError, validate} from './errors.js';
 
 interface AirportDiscovery {
   airports: Airport[];
@@ -47,22 +47,28 @@ function layoutPaths(value: unknown): string[] {
   ) {
     throw new Error('layout.json requires a content array.');
   }
-  return value.content.map((entry: unknown) => {
-    const path =
-      entry && typeof entry === 'object' && 'path' in entry ? entry.path : null;
-    if (typeof path !== 'string' || !path || path.includes('\0')) {
-      throw new Error('Layout entries require a relative file path.');
-    }
-    const normalized = path.replaceAll('\\', '/');
-    if (
-      posix.isAbsolute(normalized) ||
-      /^[a-z]:/i.test(normalized) ||
-      normalized.split('/').includes('..')
-    ) {
-      throw new Error('Layout entries must stay inside their package.');
-    }
-    return posix.normalize(normalized);
-  });
+  return value.content.map(layoutEntryPath);
+}
+
+function isRelativePackagePath(path: string) {
+  return (
+    !posix.isAbsolute(path) && !/^[a-z]:/i.test(path) && !path.split('/').includes('..')
+  );
+}
+
+function layoutEntryPath(entry: unknown): string {
+  if (!entry || typeof entry !== 'object' || !('path' in entry)) {
+    throw new Error('Layout entries require a relative file path.');
+  }
+  const path = entry.path;
+  if (typeof path !== 'string' || !path || path.includes('\0')) {
+    throw new Error('Layout entries require a relative file path.');
+  }
+  const normalized = path.replaceAll('\\', '/');
+  if (!isRelativePackagePath(normalized)) {
+    throw new Error('Layout entries must stay inside their package.');
+  }
+  return posix.normalize(normalized);
 }
 
 const packageFilePath = Effect.fn(function* (root: string, path: string) {
@@ -100,6 +106,22 @@ function parseXml(bytes: Buffer, path: string): Document {
   return document;
 }
 
+function xmlAirport(addon: Addon, key: string, element: Element): Airport {
+  const ident = element.getAttribute('ident')?.trim();
+  const iata = element.getAttribute('iata')?.trim() || null;
+  if (!ident || !/^[a-z\d]{3,8}$/i.test(ident) || (iata && !/^[a-z]{3}$/i.test(iata))) {
+    throw new Error(`Airport in ${key} requires valid airport codes.`);
+  }
+  const code = ident.toUpperCase();
+  return observation(
+    addon,
+    `${key}#airport:${code}`,
+    code,
+    iata?.toUpperCase() ?? null,
+    element.getAttribute('name')?.trim() || null
+  );
+}
+
 function xmlAirports(addon: Addon, key: string, document: Document): Airport[] {
   const airports: Airport[] = [];
   const root = document.documentElement;
@@ -107,25 +129,9 @@ function xmlAirports(addon: Addon, key: string, document: Document): Airport[] {
     return airports;
   }
   for (let child = root.firstChild; child; child = child.nextSibling) {
-    if (child.nodeType !== 1 || child.nodeName !== 'Airport') {
-      continue;
+    if (child.nodeType === 1 && child.nodeName === 'Airport') {
+      airports.push(xmlAirport(addon, key, child as Element));
     }
-    const element = child as Element;
-    const ident = element.getAttribute('ident')?.trim();
-    const iata = element.getAttribute('iata')?.trim() || null;
-    if (!ident || !/^[a-z\d]{3,8}$/i.test(ident) || (iata && !/^[a-z]{3}$/i.test(iata))) {
-      throw new Error(`Airport in ${key} requires valid airport codes.`);
-    }
-    const code = ident.toUpperCase();
-    airports.push(
-      observation(
-        addon,
-        `${key}#airport:${code}`,
-        code,
-        iata?.toUpperCase() ?? null,
-        element.getAttribute('name')?.trim() || null
-      )
-    );
   }
   if (new Set(airports.map(airport => airport.sourceKey)).size !== airports.length) {
     throw new Error(`Duplicate airport ident in ${key}.`);
@@ -133,26 +139,81 @@ function xmlAirports(addon: Addon, key: string, document: Document): Airport[] {
   return airports;
 }
 
+function* airportMetadataPaths(paths: string[]) {
+  for (const path of paths) {
+    const key = path.toLowerCase();
+    const service = airportServices.exec(key);
+    if (!key.endsWith('.xml') && !service) {
+      continue;
+    }
+    if (/^simobjects\/[^/]+\/[^/]+\/model(?:\.[^/]+)?\//.test(key)) {
+      continue;
+    }
+    yield {key, path, serviceCode: service?.[1]};
+  }
+}
+
+const airportsInFile = Effect.fn(function* (
+  addon: Addon,
+  root: string,
+  key: string,
+  path: string,
+  serviceCode?: string
+) {
+  let document: Document | null = null;
+  if (key.endsWith('.xml')) {
+    const bytes = yield* readPackageFile(root, path);
+    document = yield* validate(() => parseXml(bytes, path));
+  } else {
+    yield* packageFilePath(root, path);
+  }
+  if (serviceCode && serviceCode !== 'shared') {
+    return [observation(addon, key, serviceCode.toUpperCase())];
+  }
+  return document ? yield* validate(() => xmlAirports(addon, key, document)) : [];
+});
+
+const readLayout = (root: string) =>
+  readPackageFile(root, 'layout.json').pipe(
+    Effect.catch(error => {
+      const cause = error._tag === 'FileSystemError' ? error.cause : undefined;
+      return cause &&
+        typeof cause === 'object' &&
+        'code' in cause &&
+        cause.code === 'ENOENT'
+        ? Effect.succeed(null)
+        : Effect.fail(error);
+    })
+  );
+
+const discoverLayoutAirports = Effect.fn(function* (
+  addon: Addon,
+  root: string,
+  paths: string[]
+) {
+  const airports: Airport[] = [];
+  const selected = new Set<string>();
+  for (const {key, path, serviceCode} of airportMetadataPaths(paths)) {
+    if (selected.has(key)) {
+      return yield* Effect.fail(
+        new ValidationError({
+          message: 'Duplicate airport metadata path in layout.json.',
+        })
+      );
+    }
+    selected.add(key);
+    airports.push(...(yield* airportsInFile(addon, root, key, path, serviceCode)));
+  }
+  return airports;
+});
+
 export const discoverAirports = Effect.fn(function* (addon: Addon) {
   if (addon.contentType !== 'SCENERY') {
     return {airports: [], complete: true, warnings: []};
   }
   return yield* Effect.gen(function* () {
     const root = yield* fileSystem(() => realpath(addon.folderPath));
-    const layout = yield* readPackageFile(root, 'layout.json').pipe(
-      Effect.catch(error => {
-        const cause = error._tag === 'FileSystemError' ? error.cause : undefined;
-        if (
-          cause &&
-          typeof cause === 'object' &&
-          'code' in cause &&
-          cause.code === 'ENOENT'
-        ) {
-          return Effect.succeed(null);
-        }
-        return Effect.fail(error);
-      })
-    );
+    const layout = yield* readLayout(root);
     if (layout === null) {
       return {
         airports: [],
@@ -163,36 +224,7 @@ export const discoverAirports = Effect.fn(function* (addon: Addon) {
     const paths = yield* validate(() =>
       layoutPaths(JSON.parse(layout.toString('utf8').replace(/^\uFEFF/, '')))
     );
-    const airports: Airport[] = [];
-    const selected = new Set<string>();
-    for (const path of paths) {
-      const key = path.toLowerCase();
-      const service = airportServices.exec(key);
-      if (!key.endsWith('.xml') && !service) {
-        continue;
-      }
-      if (/^simobjects\/[^/]+\/[^/]+\/model(?:\.[^/]+)?\//.test(key)) {
-        continue;
-      }
-      if (selected.has(key)) {
-        yield* validate(() => {
-          throw new Error('Duplicate airport metadata path in layout.json.');
-        });
-      }
-      selected.add(key);
-      let document: Document | null = null;
-      if (key.endsWith('.xml')) {
-        const bytes = yield* readPackageFile(root, path);
-        document = yield* validate(() => parseXml(bytes, path));
-      } else {
-        yield* packageFilePath(root, path);
-      }
-      if (service && service[1] !== 'shared') {
-        airports.push(observation(addon, key, service[1].toUpperCase()));
-      } else if (document) {
-        airports.push(...(yield* validate(() => xmlAirports(addon, key, document))));
-      }
-    }
+    const airports = yield* discoverLayoutAirports(addon, root, paths);
     const hasCompiledScenery = paths.some(path => path.toLowerCase().endsWith('.bgl'));
     const inferred = packageAirport.exec(addon.folderName);
     if (!airports.length && hasCompiledScenery && inferred) {

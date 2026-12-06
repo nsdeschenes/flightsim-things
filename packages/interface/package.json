@@ -8,7 +8,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "doctor": "react-doctor . --scope full --blocking warning --no-score --yes"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -42,6 +43,7 @@
     "@types/topojson-client": "3.1.5",
     "@types/topojson-specification": "1.0.5",
     "@vitejs/plugin-react": "6.1.1",
+    "react-doctor": "0.9.23",
     "vite": "8.3.0"
   }
 }

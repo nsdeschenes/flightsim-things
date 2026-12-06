@@ -1,15 +1,20 @@
 import {feedbackStyles} from '../styles/feedback';
 import {Collapsible} from '@base-ui/react/collapsible';
-import {Field} from '@base-ui/react/field';
+import {FormField} from './form-field';
 import * as stylex from '@stylexjs/stylex';
 import {colors} from '../styles/colors.stylex';
 import {spacing} from '../styles/spacing.stylex';
 import {typography} from '../styles/typography.stylex';
 
-import {useIsMutating, useMutation, useQueryClient} from '@tanstack/react-query';
+import {
+  useIsMutating,
+  useMutation,
+  useQueryClient,
+  type UseMutationResult,
+} from '@tanstack/react-query';
 import {revalidateLogic, useForm, useStore} from '@tanstack/react-form';
 import type {ScanWarning, SimulatorInventory} from '@flightsim-things/contract';
-import {simulatorMutationOptions, updateLibraryInventory} from '../queries';
+import {simulatorMutationOptions} from '../queries';
 import {hasCurrentScan, simulatorLabel} from '../library';
 import {Button} from './button';
 import {Controls} from './controls';
@@ -17,16 +22,25 @@ import {FieldControl} from './field-control';
 import {Heading} from './heading';
 import {Section} from './section';
 
-type Activity =
-  | {kind: 'idle'}
-  | {kind: 'saving' | 'scanning'}
-  | {kind: 'saved'}
-  | {kind: 'scanned'; warnings: ScanWarning[]}
-  | {kind: 'error'; message: string};
+type ScanAction = 'saving' | 'scanning';
+type ScanResult = {kind: 'saved'} | {kind: 'scanned'; warnings: ScanWarning[]};
+type ScanMutation = UseMutationResult<
+  {inventory: SimulatorInventory; activity: ScanResult},
+  Error,
+  ScanAction
+>;
+
+function scanActivity(mutation: ScanMutation) {
+  if (mutation.isPending) {
+    return mutation.variables;
+  }
+  return mutation.status;
+}
 
 export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) {
+  const savedPath = inventory.communityPath ?? '';
   const form = useForm({
-    defaultValues: {communityPath: inventory.communityPath ?? ''},
+    defaultValues: {communityPath: savedPath},
     validationLogic: revalidateLogic(),
     onSubmit: () => {
       if (!busy) {
@@ -37,32 +51,26 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
   const path = useStore(form.store, state => state.values.communityPath);
   const queryClient = useQueryClient();
   const mutationOptions = simulatorMutationOptions(
+    queryClient,
     inventory.simulator,
-    async (action: 'saving' | 'scanning') => {
+    async (action: ScanAction) => {
       const desktop = window.desktop!;
       if (action === 'saving') {
         const updated = await desktop.saveCommunityPath(inventory.simulator, path);
-        return {inventory: updated, activity: {kind: 'saved'} satisfies Activity};
+        return {inventory: updated, activity: {kind: 'saved'} satisfies ScanResult};
       }
       const result = await desktop.scanAddons(inventory.simulator);
       return {
         inventory: result.inventory,
-        activity: {kind: 'scanned', warnings: result.warnings} satisfies Activity,
+        activity: {kind: 'scanned', warnings: result.warnings} satisfies ScanResult,
       };
     }
   );
   const pendingMutations = useIsMutating({mutationKey: mutationOptions.mutationKey});
-  const mutation = useMutation({
-    ...mutationOptions,
-    onSuccess: result => updateLibraryInventory(queryClient, result.inventory),
-  });
+  const mutation = useMutation(mutationOptions);
   const busy = mutation.isPending || pendingMutations > 0;
-  const activity: Activity = mutation.isPending
-    ? {kind: mutation.variables}
-    : mutation.isError
-      ? {kind: 'error', message: mutation.error.message}
-      : (mutation.data?.activity ?? {kind: 'idle'});
-  const dirty = path !== (inventory.communityPath ?? '');
+  const {dirty, canSave, canScan} = scanPermissions(busy, path, savedPath);
+  const activity = scanActivity(mutation);
   const label = simulatorLabel(inventory.simulator);
 
   return (
@@ -83,19 +91,12 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
           }}
         >
           {field => (
-            <Field.Root
-              name={field.name}
-              invalid={!field.state.meta.isValid}
-              dirty={field.state.meta.isDirty}
-              touched={field.state.meta.isTouched}
+            <FormField
+              field={field}
+              label="Packages or Community folder"
+              inputId={`${inventory.simulator}-path`}
               disabled={busy}
             >
-              <Field.Label
-                {...stylex.props(feedbackStyles.label)}
-                htmlFor={`${inventory.simulator}-path`}
-              >
-                Packages or Community folder
-              </Field.Label>
               <Controls>
                 <FieldControl
                   id={`${inventory.simulator}-path`}
@@ -110,62 +111,18 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
                   disabled={busy}
                   placeholder="Enter the full folder path"
                 />
-                <Button type="submit" disabled={busy || !path.trim()}>
-                  {activity.kind === 'saving' ? 'Saving…' : 'Save path'}
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => mutation.mutate('scanning')}
-                  disabled={busy || dirty || !inventory.communityPath}
-                >
-                  {activity.kind === 'scanning' ? 'Scanning…' : 'Scan addons'}
-                </Button>
+                <ScanActions
+                  canSave={canSave}
+                  canScan={canScan}
+                  activity={activity}
+                  onScan={() => mutation.mutate('scanning')}
+                />
               </Controls>
-              <Field.Error
-                {...stylex.props(feedbackStyles.error)}
-                match={!field.state.meta.isValid}
-              >
-                {field.state.meta.errors.join(', ')}
-              </Field.Error>
-            </Field.Root>
+            </FormField>
           )}
         </form.Field>
       </form>
-      <div aria-live="polite" {...stylex.props(styles.feedback)}>
-        {dirty && <p>Save the path before scanning.</p>}
-        {activity.kind === 'saved' && (
-          <p {...stylex.props(feedbackStyles.success)}>Package folder saved.</p>
-        )}
-        {activity.kind === 'scanned' && (
-          <p>
-            Scan complete. Found{' '}
-            <span {...stylex.props(styles.data)}>{inventory.addons.length}</span>{' '}
-            {inventory.addons.length === 1 ? 'addon' : 'addons'}.
-          </p>
-        )}
-        {activity.kind === 'error' && (
-          <p role="alert" {...stylex.props(feedbackStyles.alert)}>
-            {activity.message}
-          </p>
-        )}
-        {activity.kind === 'scanned' && activity.warnings.length > 0 && (
-          <Collapsible.Root>
-            <Collapsible.Trigger render={<Button />}>
-              Scan warnings ({activity.warnings.length})
-            </Collapsible.Trigger>
-            <Collapsible.Panel>
-              <ul>
-                {activity.warnings.map(warning => (
-                  <li key={`${warning.folderName}/${warning.message}`}>
-                    <span {...stylex.props(styles.data)}>{warning.folderName}</span>:{' '}
-                    {warning.message}
-                  </li>
-                ))}
-              </ul>
-            </Collapsible.Panel>
-          </Collapsible.Root>
-        )}
-      </div>
+      <ScanFeedback dirty={dirty} mutation={mutation} count={inventory.addons.length} />
       {hasCurrentScan(inventory) && (
         <p {...stylex.props(styles.scanInfo)}>
           Last scan{' '}
@@ -176,6 +133,97 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
         </p>
       )}
     </Section>
+  );
+}
+
+function scanPermissions(busy: boolean, draft: string, savedPath: string) {
+  const dirty = draft !== savedPath;
+  return {
+    dirty,
+    canSave: !busy && Boolean(draft.trim()),
+    canScan: !busy && !dirty && Boolean(savedPath),
+  };
+}
+
+function ScanActions({
+  canSave,
+  canScan,
+  activity,
+  onScan,
+}: {
+  canSave: boolean;
+  canScan: boolean;
+  activity: ReturnType<typeof scanActivity>;
+  onScan: () => void;
+}) {
+  return (
+    <>
+      <Button type="submit" disabled={!canSave}>
+        {activity === 'saving' ? 'Saving…' : 'Save path'}
+      </Button>
+      <Button type="button" onClick={onScan} disabled={!canScan}>
+        {activity === 'scanning' ? 'Scanning…' : 'Scan addons'}
+      </Button>
+    </>
+  );
+}
+
+function ScanFeedback({
+  dirty,
+  mutation,
+  count,
+}: {
+  dirty: boolean;
+  mutation: ScanMutation;
+  count: number;
+}) {
+  return (
+    <div aria-live="polite" {...stylex.props(styles.feedback)}>
+      {dirty && <p>Save the path before scanning.</p>}
+      {mutation.isError && (
+        <p role="alert" {...stylex.props(feedbackStyles.alert)}>
+          {mutation.error.message}
+        </p>
+      )}
+      {mutation.isSuccess && (
+        <ScanCompleted result={mutation.data.activity} count={count} />
+      )}
+    </div>
+  );
+}
+
+function ScanCompleted({result, count}: {result: ScanResult; count: number}) {
+  if (result.kind === 'saved') {
+    return <p {...stylex.props(feedbackStyles.success)}>Package folder saved.</p>;
+  }
+  return (
+    <>
+      <p>
+        Scan complete. Found <span {...stylex.props(styles.data)}>{count}</span>{' '}
+        {count === 1 ? 'addon' : 'addons'}.
+      </p>
+      {result.warnings.length > 0 && <ScanWarnings warnings={result.warnings} />}
+    </>
+  );
+}
+
+function ScanWarnings({warnings}: {warnings: ScanWarning[]}) {
+  return (
+    <Collapsible.Root>
+      <Collapsible.Trigger render={<Button />}>
+        Scan warnings ({warnings.length})
+      </Collapsible.Trigger>
+      <Collapsible.Panel>
+        <ul>
+          {warnings.map(warning => (
+            <li key={`${warning.folderName}/${warning.message}`}>
+              <span {...stylex.props(styles.data)}>{warning.folderName}</span>:{' '}
+              {warning.message}
+            </li>
+          ))}
+        </ul>
+      </Collapsible.Panel>
+    </Collapsible.Root>
   );
 }
 

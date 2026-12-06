@@ -39,7 +39,7 @@ type LookupResult =
   | {kind: 'unmatched'}
   | {kind: 'ambiguous'};
 
-type OpenAipRequest = (
+export type OpenAipRequest = (
   url: URL,
   init: RequestInit
 ) => Promise<Pick<Response, 'ok' | 'status' | 'json'>>;
@@ -197,25 +197,44 @@ const requestPage = Effect.fn(function* (
   );
 });
 
+function consistentPageTotal(response: AirportPage, page: number) {
+  if (response.totalCount === 0) {
+    return response.items.length === 0 && response.totalPages <= 1;
+  }
+  return (
+    response.totalPages === Math.ceil(response.totalCount / response.limit) &&
+    page <= response.totalPages
+  );
+}
+
+function consistentPageSize(response: AirportPage, expected: AirportPage | undefined) {
+  return (
+    !expected ||
+    (response.limit === expected.limit &&
+      response.totalCount === expected.totalCount &&
+      response.totalPages === expected.totalPages)
+  );
+}
+
+function consistentNextPage(
+  nextPage: number | undefined,
+  page: number,
+  totalPages: number
+) {
+  return nextPage === undefined || (nextPage === page + 1 && nextPage <= totalPages);
+}
+
 function validatePagination(
   response: AirportPage,
   page: number,
   expected: AirportPage | undefined
 ) {
-  const empty = response.totalCount === 0;
   if (
     response.page !== page ||
     response.items.length > response.limit ||
-    (expected &&
-      (response.limit !== expected.limit ||
-        response.totalCount !== expected.totalCount ||
-        response.totalPages !== expected.totalPages)) ||
-    (empty && (response.items.length !== 0 || response.totalPages > 1)) ||
-    (!empty &&
-      (response.totalPages !== Math.ceil(response.totalCount / response.limit) ||
-        page > response.totalPages)) ||
-    (response.nextPage !== undefined &&
-      (response.nextPage !== page + 1 || response.nextPage > response.totalPages))
+    !consistentPageSize(response, expected) ||
+    !consistentPageTotal(response, page) ||
+    !consistentNextPage(response.nextPage, page, response.totalPages)
   ) {
     throw new Error(
       'OpenAIP returned inconsistent pagination. No airports were updated.'
@@ -244,14 +263,54 @@ function metadataFor(airport: ProviderAirport, lookup: AirportCode): AirportMeta
   return metadata;
 }
 
+type AirportMatches = {
+  byId: Map<string, AirportMetadata>;
+  unidentified: AirportMetadata[];
+  conflictingIdentity: boolean;
+};
+
+function collectAirportMatches(
+  matches: AirportMatches,
+  airports: ProviderAirport[],
+  lookup: AirportCode
+) {
+  for (const airport of airports) {
+    if (airport[lookup.field] !== lookup.code) {
+      continue;
+    }
+    const metadata = metadataFor(airport, lookup);
+    if (!airport.id) {
+      matches.unidentified.push(metadata);
+      continue;
+    }
+    const previous = matches.byId.get(airport.id);
+    if (previous) {
+      matches.conflictingIdentity ||=
+        JSON.stringify(previous) !== JSON.stringify(metadata);
+    } else {
+      matches.byId.set(airport.id, metadata);
+    }
+  }
+}
+
+function lookupResult(matches: AirportMatches): LookupResult {
+  const candidates = [...matches.byId.values(), ...matches.unidentified];
+  if (matches.conflictingIdentity || candidates.length > 1) {
+    return {kind: 'ambiguous'};
+  }
+  return candidates[0] ? {kind: 'matched', metadata: candidates[0]} : {kind: 'unmatched'};
+}
+
 const lookupAirport = Effect.fn(function* (
   lookup: AirportCode,
   apiKey: string,
   request: OpenAipRequest
 ) {
-  const identified = new Map<string, AirportMetadata>();
-  const matches: AirportMetadata[] = [];
-  let conflictingIdentity = false;
+  const matches: AirportMatches = {
+    byId: new Map(),
+    unidentified: [],
+    conflictingIdentity: false,
+  };
   let received = 0;
   let expected: AirportPage | undefined;
   for (let page = 1; ; page += 1) {
@@ -260,21 +319,7 @@ const lookupAirport = Effect.fn(function* (
       Effect.mapError(error => new OpenAipError({message: error.message}))
     );
     received += response.items.length;
-    for (const airport of response.items) {
-      if (airport[lookup.field] !== lookup.code) {
-        continue;
-      }
-      const metadata = metadataFor(airport, lookup);
-      if (airport.id) {
-        const previous = identified.get(airport.id);
-        if (previous) {
-          conflictingIdentity ||= JSON.stringify(previous) !== JSON.stringify(metadata);
-          continue;
-        }
-        identified.set(airport.id, metadata);
-      }
-      matches.push(metadata);
-    }
+    collectAirportMatches(matches, response.items, lookup);
     if (page >= response.totalPages) {
       if (received !== response.totalCount) {
         return yield* Effect.fail(
@@ -283,12 +328,7 @@ const lookupAirport = Effect.fn(function* (
           })
         );
       }
-      if (conflictingIdentity || matches.length > 1) {
-        return {kind: 'ambiguous'} satisfies LookupResult;
-      }
-      return (
-        matches[0] ? {kind: 'matched', metadata: matches[0]} : {kind: 'unmatched'}
-      ) satisfies LookupResult;
+      return lookupResult(matches);
     }
     expected = response;
   }
