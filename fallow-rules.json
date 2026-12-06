@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/fallow/rule-pack-schema.json",
+  "version": 1,
+  "name": "browser-imports",
+  "rules": [
+    {
+      "id": "no-desktop-dependencies",
+      "kind": "banned-import",
+      "zones": ["renderer", "contract"],
+      "specifiers": ["electron", "@tursodatabase/database"],
+      "severity": "error",
+      "message": "Access desktop services through the contract and preload bridge."
+    },
+    {
+      "id": "no-renderer-orm",
+      "kind": "banned-import",
+      "zones": ["renderer"],
+      "specifiers": ["drizzle-orm", "@flightsim-things/contract/tables"],
+      "severity": "error",
+      "message": "Keep database schema imports in the desktop backend."
+    },
+    {
+      "id": "no-node-runtime-imports",
+      "kind": "banned-import",
+      "zones": ["renderer", "contract"],
+      "specifiers": [
+        "child_process",
+        "fs",
+        "net",
+        "node:child_process",
+        "node:fs",
+        "node:net",
+        "node:sqlite",
+        "node:tls",
+        "node:worker_threads",
+        "tls",
+        "worker_threads"
+      ],
+      "severity": "error",
+      "message": "Keep Node runtime access in the Electron main process and expose desktop services through the preload bridge."
+    }
+  ]
+}

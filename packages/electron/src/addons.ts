@@ -65,81 +65,85 @@ const readDirectory = Effect.fn(function* (directory: string) {
   );
 });
 
-const packageSources = Effect.fn(function* (
-  simulator: SimulatorId,
-  configuredPath: string
-) {
-  const configuredEntries = yield* readDirectory(configuredPath);
-  const leaf = basename(configuredPath).toLowerCase();
-  const isCommunity = leaf === 'community' || leaf === 'community2024';
-  const root = isCommunity ? dirname(configuredPath) : configuredPath;
-  const entries = isCommunity ? yield* readDirectory(root) : configuredEntries;
-  const sourceEntries = new Map([[configuredPath, configuredEntries]]);
-  const recognized = new Set(
-    Object.values(sourceNames)
-      .flat()
-      .map(name => name.toLowerCase())
+const recognizedSources = new Set(
+  Object.values(sourceNames)
+    .flat()
+    .map(name => name.toLowerCase())
+);
+
+function hasName(entry: Dirent, name: string) {
+  return entry.name.toLowerCase() === name.toLowerCase();
+}
+
+function isSourceDirectory(entry: Dirent) {
+  return (
+    (entry.isDirectory() || entry.isSymbolicLink()) &&
+    recognizedSources.has(entry.name.toLowerCase())
   );
-  if (!isCommunity) {
-    const standalone = [
-      {
-        directory: configuredPath,
-        discoverAirports: true,
-        entries: configuredEntries,
-      },
-    ];
-    const candidates = entries.filter(
-      entry =>
-        (entry.isDirectory() || entry.isSymbolicLink()) &&
-        recognized.has(entry.name.toLowerCase())
-    );
-    if (candidates.length === 0) {
-      return standalone;
+}
+
+const readRootCandidates = Effect.fn(function* (root: string, entries: Dirent[]) {
+  const candidates = entries.filter(isSourceDirectory);
+  if (candidates.length === 0) {
+    return null;
+  }
+  const sources = new Map<string, Dirent[]>();
+  for (const entry of candidates) {
+    const directory = join(root, entry.name);
+    const children = yield* readDirectory(directory);
+    if (children.some(child => hasName(child, 'manifest.json'))) {
+      return null;
     }
-    for (const entry of candidates) {
-      const directory = join(root, entry.name);
-      const children = yield* readDirectory(directory);
-      if (children.some(child => child.name.toLowerCase() === 'manifest.json')) {
-        return standalone;
-      }
-      sourceEntries.set(directory, children);
+    sources.set(directory, children);
+  }
+  return sources;
+});
+
+const officialPackageSources = Effect.fn(function* (
+  directory: string,
+  entries?: Dirent[]
+) {
+  const officialEntries = entries ?? (yield* readDirectory(directory));
+  const sources: PackageSource[] = [];
+  for (const wrapper of officialWrappers) {
+    const child = officialEntries.find(entry => hasName(entry, wrapper));
+    if (child) {
+      sources.push({directory: join(directory, child.name), discoverAirports: false});
     }
   }
+  sources.push({
+    directory,
+    discoverAirports: false,
+    entries: officialEntries.filter(
+      entry => !officialWrappers.some(wrapper => hasName(entry, wrapper))
+    ),
+  });
+  return sources;
+});
+
+const simulatorPackageSources = Effect.fn(function* (
+  simulator: SimulatorId,
+  root: string,
+  entries: Dirent[],
+  sourceEntries: Map<string, Dirent[]>
+) {
   const sources: PackageSource[] = [];
   for (const name of sourceNames[simulator]) {
-    const entry = entries.find(entry => entry.name.toLowerCase() === name.toLowerCase());
+    const entry = entries.find(candidate => hasName(candidate, name));
     if (!entry) {
       continue;
     }
     const directory = join(root, entry.name);
-    const discoverAirports = name.startsWith('Community');
-    if (!discoverAirports) {
-      const officialEntries =
-        sourceEntries.get(directory) ?? (yield* readDirectory(directory));
-      for (const wrapper of officialWrappers) {
-        const child = officialEntries.find(
-          entry => entry.name.toLowerCase() === wrapper.toLowerCase()
-        );
-        if (child) {
-          sources.push({directory: join(directory, child.name), discoverAirports: false});
-        }
-      }
+    if (name.startsWith('Community')) {
       sources.push({
         directory,
-        discoverAirports,
-        entries: officialEntries.filter(
-          entry =>
-            !officialWrappers.some(
-              wrapper => wrapper.toLowerCase() === entry.name.toLowerCase()
-            )
-        ),
-      });
-    } else {
-      sources.push({
-        directory,
-        discoverAirports,
+        discoverAirports: true,
         entries: sourceEntries.get(directory),
       });
+    } else {
+      sources.push(
+        ...(yield* officialPackageSources(directory, sourceEntries.get(directory)))
+      );
     }
   }
   if (!sources.length) {
@@ -150,6 +154,35 @@ const packageSources = Effect.fn(function* (
     );
   }
   return sources;
+});
+
+const packageSources = Effect.fn(function* (
+  simulator: SimulatorId,
+  configuredPath: string
+) {
+  const configuredEntries = yield* readDirectory(configuredPath);
+  if (['community', 'community2024'].includes(basename(configuredPath).toLowerCase())) {
+    const root = dirname(configuredPath);
+    const entries = yield* readDirectory(root);
+    return yield* simulatorPackageSources(
+      simulator,
+      root,
+      entries,
+      new Map([[configuredPath, configuredEntries]])
+    );
+  }
+  const sourceEntries = yield* readRootCandidates(configuredPath, configuredEntries);
+  if (sourceEntries) {
+    return yield* simulatorPackageSources(
+      simulator,
+      configuredPath,
+      configuredEntries,
+      sourceEntries
+    );
+  }
+  return [
+    {directory: configuredPath, discoverAirports: true, entries: configuredEntries},
+  ];
 });
 
 const scanPackageSources = Effect.fn(function* (

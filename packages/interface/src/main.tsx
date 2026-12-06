@@ -1,5 +1,4 @@
 import * as stylex from '@stylexjs/stylex';
-import {lightTheme} from './styles/themes';
 import {documentStyles} from './styles/document';
 import {Tooltip} from '@base-ui/react/tooltip';
 import {StrictMode} from 'react';
@@ -15,7 +14,7 @@ import '@fontsource/share-tech-mono/latin-400.css';
 import './reset.css';
 
 document.documentElement.classList.add(
-  ...stylex.props(lightTheme, documentStyles.root).className!.split(' ')
+  ...stylex.props(documentStyles.root).className!.split(' ')
 );
 
 const queryClient = new QueryClient({

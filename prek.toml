@@ -1,0 +1,25 @@
+[[repos]]
+repo = "https://github.com/pre-commit/pre-commit-hooks"
+rev = "v6.0.0"
+hooks = [{ id = "trailing-whitespace" }]
+
+[[repos]]
+repo = "local"
+hooks = [
+  { id = "js-lint", name = "js lint", language = "system", entry = "pnpm run lint", pass_filenames = false, files = { glob = [
+    "**/*.tsx",
+    "**/*.mjs",
+    "**/*.ts",
+  ] } },
+  { id = "format", name = "format", language = "system", entry = "pnpm run fmt:check", files = { glob = [
+    "**/*.tsx",
+    "**/*.mjs",
+    "**/*.ts",
+    "**/*.css",
+    "**/*.html",
+    "**/*.json",
+    "**/*.md",
+  ] } },
+  { id = "react-doctor", name = "React Doctor", language = "system", entry = "pnpm run doctor", pass_filenames = false, always_run = true },
+  { id = "fallow", name = "Fallow", language = "system", entry = "pnpm run fallow:check", pass_filenames = false, always_run = true },
+]

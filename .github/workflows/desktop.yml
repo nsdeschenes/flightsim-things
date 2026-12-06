@@ -91,6 +91,12 @@ jobs:
       - run: pnpm fmt:check
       - run: pnpm lint
       - run: pnpm typecheck
+      - name: React Doctor
+        run: pnpm run doctor
+      - name: Fallow
+        env:
+          FALLOW_TELEMETRY_DISABLED: '1'
+        run: pnpm run fallow:check
   unit-tests:
     name: Unit tests (${{ matrix.id }})
     needs: [targets, install]

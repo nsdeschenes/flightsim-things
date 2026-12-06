@@ -4,8 +4,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {checkVersions} from './release-version.mjs';
 import {releaseTarget, targets} from './release-targets.mjs';
-export const digest = path =>
-  createHash('sha256').update(readFileSync(path)).digest('hex');
+const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
 export function installerIdentity(id, directory = 'release') {
   const target = releaseTarget(id);
   const filename = target.artifactName.replace('${version}', checkVersions());

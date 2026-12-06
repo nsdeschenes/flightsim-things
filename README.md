@@ -105,6 +105,12 @@ call `handle.close()` when finished.
 | `pnpm fmt`          | Formats source and configuration with Oxfmt                                 |
 | `pnpm fmt:check`    | Checks formatting                                                           |
 
+Run `pnpm pre-commit:install` once after installing dependencies to enable the
+Prek hook in your checkout. The hook and desktop CI run full React Doctor and
+Fallow scans and fail on findings, including warnings. To run the same scans
+directly, use `pnpm run doctor` and `pnpm run fallow:check`. Fallow builds the
+shared declarations before checking the workspace.
+
 Build before running the desktop test. On headless Linux, use
 `xvfb-run -a pnpm test:desktop`. Containers that cannot use Chromium's sandbox can
 explicitly set `SMOKE_NO_SANDBOX=1` for the test runner. Normal application launches

@@ -97,7 +97,8 @@ test('returns typed connection failures', async () => {
       )
     );
     expect(error).toBeInstanceOf(DatabaseError);
-    expect(error).toMatchObject({_tag: 'DatabaseError', operation: 'connect'});
+    expect(error._tag).toBe('DatabaseError');
+    expect(error.operation).toBe('connect');
     expect(error.cause).toBeDefined();
   } finally {
     await rm(directory, {recursive: true, force: true});

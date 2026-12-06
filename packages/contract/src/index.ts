@@ -16,19 +16,19 @@ export const removeOpenAipKeyChannel = 'openaip:remove-key';
 
 export {simulators} from './simulators.js';
 export type {SimulatorId} from './simulators.js';
-export const simulatorIdSchema = Schema.Literals(simulators);
+const simulatorIdSchema = Schema.Literals(simulators);
 
-export const addonSchema = createSelectSchema(addons, {
+const addonSchema = createSelectSchema(addons, {
   simulator: simulatorIdSchema,
 }).mapFields(Struct.map(Schema.mutableKey));
 export type Addon = typeof addonSchema.Type;
 
-export const airportSchema = createSelectSchema(airports, {
+const airportSchema = createSelectSchema(airports, {
   simulator: simulatorIdSchema,
 }).mapFields(Struct.map(Schema.mutableKey));
 export type Airport = typeof airportSchema.Type;
 
-export const enrichmentSummarySchema = Schema.Struct({
+const enrichmentSummarySchema = Schema.Struct({
   airports: Schema.Number,
   enriched: Schema.Number,
   unmatched: Schema.Number,
@@ -55,7 +55,7 @@ export const enrichmentResultSchema = Schema.Struct({
 }).mapFields(Struct.map(Schema.mutableKey));
 export type EnrichmentResult = typeof enrichmentResultSchema.Type;
 
-export const scanWarningSchema = Schema.Struct({
+const scanWarningSchema = Schema.Struct({
   folderName: Schema.String,
   message: Schema.String,
 }).mapFields(Struct.map(Schema.mutableKey));
