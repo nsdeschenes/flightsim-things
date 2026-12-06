@@ -6,6 +6,8 @@ import {typography} from '../styles/typography.stylex';
 
 import {useQuery} from '@tanstack/react-query';
 import {desktopQueries} from '../queries';
+import {simulatorLabel} from '../library';
+import {Link} from '@tanstack/react-router';
 import {Heading} from './heading';
 import {Section} from './section';
 import {
@@ -18,7 +20,7 @@ import {
 } from './table';
 
 export function AddonTables({scenery = false}: {scenery?: boolean}) {
-  const inventories = useQuery(desktopQueries.library);
+  const inventories = useQuery(desktopQueries.scannedLibrary);
   const library = inventories.data ?? [];
   return (
     <>
@@ -26,6 +28,12 @@ export function AddonTables({scenery = false}: {scenery?: boolean}) {
       {inventories.isError && (
         <p role="alert" {...stylex.props(feedbackStyles.alert)}>
           Could not load addon library.
+        </p>
+      )}
+      {inventories.isSuccess && library.length === 0 && (
+        <p>
+          Save your Packages or Community folder and scan in Settings.{' '}
+          <Link to="/settings">Open Settings</Link>
         </p>
       )}
       {library.map(source => {
@@ -38,7 +46,7 @@ export function AddonTables({scenery = false}: {scenery?: boolean}) {
             (a.name ?? '').localeCompare(b.name ?? '')
           ),
         };
-        const label = inventory.simulator === 'msfs2020' ? 'MSFS 2020' : 'MSFS 2024';
+        const label = simulatorLabel(inventory.simulator);
         return (
           <Section key={inventory.simulator} aria-label={label}>
             <Heading as="h3">{label}</Heading>
@@ -136,11 +144,9 @@ export function AddonTables({scenery = false}: {scenery?: boolean}) {
               </TableContainer>
             ) : (
               <p>
-                {inventory.scannedAt
-                  ? scenery
-                    ? 'No scenery found in the last scan.'
-                    : 'No addons found in the last scan.'
-                  : 'Save your Packages or Community folder and scan in Settings.'}
+                {scenery
+                  ? 'No scenery found in the last scan.'
+                  : 'No addons found in the last scan.'}
               </p>
             )}
           </Section>

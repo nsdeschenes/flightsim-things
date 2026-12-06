@@ -20,9 +20,6 @@ export type Installation = InstallationBase &
     | {kind: 'scenery'; package: Addon; position: null}
   );
 
-export const simulatorLabel = (simulator: SimulatorId) =>
-  simulator === 'msfs2020' ? 'MSFS 2020' : 'MSFS 2024';
-
 function airportPosition(airport: Airport): Position | null {
   const {longitude, latitude} = airport;
   return typeof longitude === 'number' &&

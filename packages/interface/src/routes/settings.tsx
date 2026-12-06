@@ -10,6 +10,8 @@ import {FieldControl} from '../components/field-control';
 import {Heading} from '../components/heading';
 import {Section} from '../components/section';
 import {SimulatorSettings} from '../components/simulator-settings';
+import {AirportEnrichment} from '../components/airport-enrichment';
+import {hasCurrentScan} from '../library';
 import {desktopQueries} from '../queries';
 
 export const Route = createFileRoute('/settings')({component: Settings});
@@ -46,9 +48,7 @@ function Settings() {
       <Section aria-label="OpenAIP settings">
         <Heading>OpenAIP</Heading>
         <p>
-          {savedKey.data?.saved
-            ? 'An API key is saved for both simulators.'
-            : 'No API key is saved.'}
+          {savedKey.data?.saved ? 'An OpenAIP API key is saved.' : 'No API key is saved.'}
         </p>
         <form
           noValidate
@@ -146,6 +146,14 @@ function Settings() {
             </p>
           )}
         </div>
+        {inventories.data?.filter(hasCurrentScan).map(inventory => (
+          <AirportEnrichment
+            key={`${inventory.simulator}/${inventory.scannedAt}`}
+            inventory={inventory}
+            apiKey={apiKey}
+            canUseSavedKey={Boolean(savedKey.data?.saved && savedKey.data.available)}
+          />
+        ))}
       </Section>
       {inventories.isError && (
         <p role="alert" {...stylex.props(feedbackStyles.alert)}>
@@ -153,12 +161,7 @@ function Settings() {
         </p>
       )}
       {inventories.data?.map(inventory => (
-        <SimulatorSettings
-          key={inventory.simulator}
-          inventory={inventory}
-          apiKey={apiKey}
-          canUseSavedKey={Boolean(savedKey.data?.saved && savedKey.data.available)}
-        />
+        <SimulatorSettings key={inventory.simulator} inventory={inventory} />
       ))}
     </>
   );
