@@ -5,7 +5,7 @@ The window displays runtime health through a typed, isolated preload API.
 
 ## Run locally
 
-Use Node.js 24.13 or newer within Node 24, and pnpm 12.9.1.
+Use Node.js 24.13 or newer within Node 24, and pnpm 12.29.0.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -126,13 +126,10 @@ MIT, copyright 2026 nsdeschenes, as authorized by the owner of both repositories
 The foundation contains no upstream domain features. Third-party dependencies
 keep their own licenses.
 
-The installed versions retain React 19.2.8, Vite 8.3.0, StyleX 0.19.1, Electron
-44.4.5, Drizzle 1.0.0-rc.4, Turso 0.7.2, tsdown 0.23.0, Vitest 5.0.2,
-Oxlint 1.85.0, and Oxfmt 0.70.0 from the reference. All were available from npm.
-Node 24 replaces the reference's Node 26.11 runtime download to use the supported
-host runtime. TypeScript 6.0.2, also used by the reference interface, is shared by
-all packages. pnpm 12.9.1 matches this host. Playwright 1.65.1 provides the desktop
-test. Monitoring, domain features, and vendored repositories are not included.
+The workspace uses the host's Node 24 runtime and shares one TypeScript version
+across all packages. Each `package.json` pins direct dependencies. The workspace
+lockfile, `pnpm-lock.yaml`, records the full dependency tree. pnpm requires
+releases to be at least 24 hours old.
 
 ## CI and releases
 

@@ -17,12 +17,12 @@
   "dependencies": {
     "@flightsim-things/contract": "workspace:*",
     "@flightsim-things/db": "workspace:*",
-    "@xmldom/xmldom": "0.8.15",
-    "effect": "4.0.6"
+    "@xmldom/xmldom": "0.9.12",
+    "effect": "4.2.1"
   },
   "devDependencies": {
-    "electron": "44.4.5",
-    "esbuild": "0.28.0",
-    "vitest": "5.0.2"
+    "electron": "45.7.0",
+    "esbuild": "0.28.2",
+    "vitest": "5.1.2"
   }
 }
