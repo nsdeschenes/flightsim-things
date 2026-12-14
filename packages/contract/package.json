@@ -20,10 +20,10 @@
     "build": "tsdown"
   },
   "dependencies": {
-    "drizzle-orm": "1.0.0-rc.4",
-    "effect": "4.0.6"
+    "drizzle-orm": "1.0.0-rc.6",
+    "effect": "4.2.1"
   },
   "devDependencies": {
-    "tsdown": "0.23.0"
+    "tsdown": "0.23.10"
   }
 }

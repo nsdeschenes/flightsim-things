@@ -52,7 +52,7 @@ jobs:
           node-version: 24
           cache: ${{ runner.os == 'Windows' && 'pnpm' || '' }}
       - id: key
-        run: echo "value=workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.9.1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}" >> "$GITHUB_OUTPUT"
+        run: echo "value=workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.29.0-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         if: runner.os != 'Windows'
         id: cache
@@ -83,7 +83,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.9.1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
+          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.29.0-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
           fail-on-cache-miss: true
       - name: Install locked dependencies with native Windows links
         if: runner.os == 'Windows'
@@ -117,7 +117,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.9.1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
+          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.29.0-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
           fail-on-cache-miss: true
       - name: Install locked dependencies with native Windows links
         if: runner.os == 'Windows'
@@ -143,7 +143,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.9.1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
+          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.29.0-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
           fail-on-cache-miss: true
       - name: Install locked dependencies with native Windows links
         if: runner.os == 'Windows'

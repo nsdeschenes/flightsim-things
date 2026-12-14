@@ -3,7 +3,8 @@ import {isAbsolute, join, posix, relative, sep} from 'node:path';
 
 import {Effect} from 'effect';
 
-import {DOMParser} from '@xmldom/xmldom';
+import {DOMParser, onWarningStopParsing} from '@xmldom/xmldom';
+import type {Document, Element} from '@xmldom/xmldom';
 
 import type {Addon, Airport} from '@flightsim-things/contract';
 
@@ -95,13 +96,18 @@ function parseXml(bytes: Buffer, path: string): Document {
     encoding = 'utf-16be';
   }
   const source = new TextDecoder(encoding, {fatal: true}).decode(bytes);
-  const errors: string[] = [];
-  const document = new DOMParser({errorHandler: () => errors.push(path)}).parseFromString(
-    source,
-    'application/xml'
-  );
-  if (errors.length || !document.documentElement || document.doctype) {
-    throw new Error(`Could not parse airport XML in ${path}.`);
+  const message = `Could not parse airport XML in ${path}.`;
+  let document: Document;
+  try {
+    document = new DOMParser({onError: onWarningStopParsing}).parseFromString(
+      source,
+      'application/xml'
+    );
+  } catch (cause) {
+    throw new Error(message, {cause});
+  }
+  if (!document.documentElement || document.doctype) {
+    throw new Error(message);
   }
   return document;
 }
@@ -125,7 +131,7 @@ function xmlAirport(addon: Addon, key: string, element: Element): Airport {
 function xmlAirports(addon: Addon, key: string, document: Document): Airport[] {
   const airports: Airport[] = [];
   const root = document.documentElement;
-  if (root.tagName !== 'FSData') {
+  if (root?.tagName !== 'FSData') {
     return airports;
   }
   for (let child = root.firstChild; child; child = child.nextSibling) {

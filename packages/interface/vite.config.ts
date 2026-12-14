@@ -16,6 +16,7 @@ export default defineConfig({
     tanstackRouterGenerator({target: 'react'}),
     react(),
   ],
+  optimizeDeps: {holdUntilCrawlEnd: false},
   server: {host: '127.0.0.1', port: 5173, strictPort: true},
   build: {outDir: '../electron/dist/renderer', emptyOutDir: true},
 });
