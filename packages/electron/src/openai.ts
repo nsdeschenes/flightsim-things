@@ -11,9 +11,7 @@ import {createApiKeyStore, type KeyEncryption} from './api-key.js';
 import {ValidationError, PreferencesError} from './errors.js';
 import {missingFile, writeSettingsFile} from './settings-file.js';
 
-const decodePreferences = Schema.decodeUnknownSync(openAiPreferencesSchema, {
-  onExcessProperty: 'error',
-});
+const decodePreferences = Schema.decodeUnknownSync(openAiPreferencesSchema);
 
 export function createOpenAi(directory: string, encryption: KeyEncryption) {
   const key = createApiKeyStore('OpenAI', directory, encryption);
@@ -42,10 +40,10 @@ export function createOpenAi(directory: string, encryption: KeyEncryption) {
       operations.withPermit(
         Effect.gen(function* () {
           const parsed = yield* Effect.try({
-            try: () => decodePreferences(value),
+            try: () => decodePreferences(value, {onExcessProperty: 'error'}),
             catch: () =>
               new ValidationError({
-                message: 'Choose a supported OpenAI model and reasoning effort.',
+                message: 'Choose a supported reasoning effort.',
               }),
           });
           yield* Effect.tryPromise({
@@ -59,7 +57,7 @@ export function createOpenAi(directory: string, encryption: KeyEncryption) {
     model: () =>
       Effect.gen(function* () {
         const apiKey = yield* key.load();
-        const {model, reasoningEffort} = yield* preferences();
+        const {reasoningEffort} = yield* preferences();
         const [{createOpenAI}, {wrapLanguageModel, defaultSettingsMiddleware}] =
           yield* Effect.promise(() =>
             Promise.all([import('@ai-sdk/openai'), import('ai')])
@@ -70,7 +68,7 @@ export function createOpenAi(directory: string, encryption: KeyEncryption) {
           store: false,
         } satisfies OpenAILanguageModelResponsesOptions;
         return wrapLanguageModel({
-          model: openai.responses(model),
+          model: openai.responses('gpt-6-luna'),
           middleware: defaultSettingsMiddleware({
             settings: {providerOptions: {openai: options}},
           }),

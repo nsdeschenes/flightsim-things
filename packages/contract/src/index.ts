@@ -1,7 +1,7 @@
 import {createSelectSchema} from 'drizzle-orm/effect-schema';
 import {Schema, Struct} from 'effect';
 
-import {openAiModels, reasoningEfforts} from './openai.js';
+import {reasoningEfforts} from './openai.js';
 import {simulators} from './simulators.js';
 import type {SimulatorId} from './simulators.js';
 import {addons, airports} from './tables.js';
@@ -89,7 +89,6 @@ export const apiKeyStatusSchema = Schema.Struct({
 export type ApiKeyStatus = typeof apiKeyStatusSchema.Type;
 
 export const openAiPreferencesSchema = Schema.Struct({
-  model: Schema.Literals(openAiModels),
   reasoningEffort: Schema.Literals(reasoningEfforts),
 });
 export type OpenAiPreferences = typeof openAiPreferencesSchema.Type;

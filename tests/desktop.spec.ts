@@ -293,17 +293,15 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(
         openAip.getByRole('button', {name: 'Save API key', exact: true})
       ).toBeDisabled();
-      await test.step('Save model preferences without secure key storage', async () => {
+      await test.step('Save reasoning effort without secure key storage', async () => {
         await expect(openAi.getByLabel('OpenAI API key')).toBeDisabled();
         await expect(openAi.getByRole('button', {name: 'Save API key'})).toBeDisabled();
-        const model = openAi.getByRole('combobox', {name: 'Model'});
+        await expect(openAi.getByText(/GPT-6 Luna/)).toBeVisible();
+        await expect(openAi.getByRole('combobox')).toHaveCount(1);
         const effort = openAi.getByRole('combobox', {name: 'Reasoning effort'});
-        await expect(model).toContainText('GPT-5.4 mini');
         await expect(effort).toContainText('Low');
-        await model.click();
-        await page.getByRole('option', {name: 'GPT-5.4', exact: true}).click();
         await effort.click();
-        await page.getByRole('option', {name: 'High', exact: true}).click();
+        await page.getByRole('option', {name: 'Max', exact: true}).click();
         await openAi.getByRole('button', {name: 'Save preferences'}).click();
         await expect(openAi.getByText('Preferences saved.')).toBeVisible();
       });
@@ -421,20 +419,14 @@ test('desktop scans and persists simulator inventories through the isolated prel
         await expect(settings.getByLabel('OpenAI API key')).toHaveValue('');
         await expect(settings.getByText('An OpenAI API key is saved.')).toBeVisible();
         await expect(
-          settings
-            .getByRole('combobox', {name: 'Model'})
-            .getByText('GPT-5.4', {exact: true})
-        ).toBeVisible();
-        await expect(
           settings.getByRole('combobox', {name: 'Reasoning effort'})
-        ).toContainText('High');
+        ).toContainText('Max');
         await settings.getByRole('button', {name: 'Remove saved key'}).click();
         await expect(settings.getByText('No API key is saved.')).toBeVisible();
         expect(
           await reopened.evaluate(() => window.desktop!.getOpenAiPreferences())
         ).toEqual({
-          model: 'gpt-5.4',
-          reasoningEffort: 'high',
+          reasoningEffort: 'max',
         });
       });
       await app.evaluate(() => {
@@ -508,7 +500,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
         await expect(settings.getByRole('alert')).toHaveCount(0);
         expect(
           await reopened.evaluate(() => window.desktop!.getOpenAiPreferences())
-        ).toEqual({model: 'gpt-5.4-mini', reasoningEffort: 'low'});
+        ).toEqual({reasoningEffort: 'low'});
       });
     } finally {
       await app.close();

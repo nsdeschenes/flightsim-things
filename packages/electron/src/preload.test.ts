@@ -93,13 +93,13 @@ const calls: Array<{
     name: 'getOpenAiPreferences',
     run: api => api.getOpenAiPreferences(),
     args: ['openai:preferences'],
-    result: {model: 'gpt-5.4-mini', reasoningEffort: 'low'},
+    result: {reasoningEffort: 'low'},
   },
   {
     name: 'saveOpenAiPreferences',
-    run: api => api.saveOpenAiPreferences({model: 'gpt-5.4', reasoningEffort: 'high'}),
-    args: ['openai:save-preferences', {model: 'gpt-5.4', reasoningEffort: 'high'}],
-    result: {model: 'gpt-5.4', reasoningEffort: 'high'},
+    run: api => api.saveOpenAiPreferences({reasoningEffort: 'high'}),
+    args: ['openai:save-preferences', {reasoningEffort: 'high'}],
+    result: {reasoningEffort: 'high'},
   },
   {
     name: 'getRuntimeHealth',

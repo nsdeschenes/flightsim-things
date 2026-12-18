@@ -161,13 +161,13 @@ function KeyHelp({
           saved securely on this device.
         </p>
       ) : (
-        <p>Saving these settings makes no requests to OpenAI.</p>
+        <p>The app uses GPT-6 Luna. Saving settings sends nothing to OpenAI.</p>
       )}
       {unavailable && (
         <p>
           {provider === 'OpenAIP'
             ? 'Secure storage is unavailable. Enter a key to use while Settings is open.'
-            : 'Secure storage is unavailable. You can still change your model and reasoning effort.'}
+            : 'Secure storage is unavailable. You can still change the reasoning effort.'}
         </p>
       )}
     </>

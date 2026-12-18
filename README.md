@@ -70,11 +70,10 @@ To run the production output, run `pnpm build`, then `pnpm start`.
 
 In **Settings**, under **OpenAI**, enter your OpenAI API key and select **Save API key**.
 The app encrypts the key on this device. To replace it, save a new key.
-**Remove saved key** leaves your model preferences and OpenAIP key intact.
+**Remove saved key** leaves your reasoning effort and OpenAIP key intact.
 
-Choose a **Model** and **Reasoning effort**, then select **Save preferences**.
-The defaults are GPT-5.4 mini and low effort. You can save preferences even if
-secure key storage is unavailable.
+The app uses GPT-6 Luna. Choose **Reasoning effort**, then select **Save preferences**.
+The default is **Low**. You can change the effort even if secure key storage is unavailable.
 
 Saving these settings makes no request to OpenAI. The app does not yet suggest routes.
 

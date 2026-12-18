@@ -194,24 +194,29 @@ test('OpenAI preferences persist independently of secure storage and reject inva
   try {
     const openAi = createOpenAi(f.directory, {...f.encryption, available: () => false});
     expect(await Effect.runPromise(openAi.preferences())).toEqual({
-      model: 'gpt-5.4-mini',
       reasoningEffort: 'low',
     });
-    const preferences = {model: 'gpt-5.4', reasoningEffort: 'none'};
+    const path = join(f.directory, 'openai.json');
+    await writeFile(path, JSON.stringify({model: 'gpt-5.4', reasoningEffort: 'high'}));
+    expect(await Effect.runPromise(openAi.preferences())).toEqual({
+      reasoningEffort: 'high',
+    });
+    const preferences = {reasoningEffort: 'none'};
     await Effect.runPromise(openAi.savePreferences(preferences));
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({reasoningEffort: 'none'});
     for (const invalid of [
       {...preferences, model: 'other-provider/model'},
       {...preferences, reasoningEffort: 'unsupported'},
       {...preferences, apiKey: key},
     ]) {
       await expect(Effect.runPromise(openAi.savePreferences(invalid))).rejects.toThrow(
-        'Choose a supported OpenAI model and reasoning effort.'
+        'Choose a supported reasoning effort.'
       );
     }
     const reopened = createOpenAi(f.directory, f.encryption);
     expect(await Effect.runPromise(reopened.preferences())).toEqual(preferences);
     await Effect.runPromise(reopened.key.save('test-key'));
-    await writeFile(join(f.directory, 'openai.json'), '{"model":"unknown"}');
+    await writeFile(path, '{"reasoningEffort":"unknown"}');
     await expect(Effect.runPromise(reopened.model())).rejects.toThrow(
       'Could not read OpenAI preferences.'
     );
@@ -224,7 +229,7 @@ test('OpenAI preferences persist independently of secure storage and reject inva
   }
 });
 
-test('AI SDK requests use the saved OpenAI key, endpoint, model and reasoning effort', async () => {
+test('AI SDK requests use GPT-6 Luna with the saved OpenAI key and reasoning effort', async () => {
   const f = await fixture();
   const requests: Request[] = [];
   try {
@@ -254,9 +259,7 @@ test('AI SDK requests use the saved OpenAI key, endpoint, model and reasoning ef
     await expect(Effect.runPromise(openAi.key.save('bad key'))).rejects.toThrow(
       'Enter a valid OpenAI API key.'
     );
-    await Effect.runPromise(
-      openAi.savePreferences({model: 'gpt-5.4', reasoningEffort: 'high'})
-    );
+    await Effect.runPromise(openAi.savePreferences({reasoningEffort: 'max'}));
     const reopened = createOpenAi(f.directory, f.encryption);
     const model = await Effect.runPromise(reopened.model());
     expect(requests).toHaveLength(0);
@@ -266,8 +269,8 @@ test('AI SDK requests use the saved OpenAI key, endpoint, model and reasoning ef
     expect(requests[0].url).toBe('https://api.openai.com/v1/responses');
     expect(requests[0].headers.get('authorization')).toBe('Bearer test-openai-key');
     expect(await requests[0].json()).toMatchObject({
-      model: 'gpt-5.4',
-      reasoning: {effort: 'high'},
+      model: 'gpt-6-luna',
+      reasoning: {effort: 'max'},
       store: false,
     });
     await Effect.runPromise(reopened.key.remove());

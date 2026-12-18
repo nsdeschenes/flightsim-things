@@ -31,7 +31,6 @@ test('desktop queries cache reads and publish mutations across routes while offl
         },
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
-          model: 'gpt-5.4-mini',
           reasoningEffort: 'low',
         }),
         getOpenAipKeyStatus: async () => {
@@ -160,7 +159,6 @@ test('path forms validate on submit and keep simulator drafts and pending action
         getAddonLibrary: async () => library,
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
-          model: 'gpt-5.4-mini',
           reasoningEffort: 'low',
         }),
         getOpenAipKeyStatus: async () => ({saved: false, available: true}),
@@ -226,7 +224,6 @@ test('session key clears on leaving Settings, survives failed mutations and enri
         getAddonLibrary: async () => library,
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
-          model: 'gpt-5.4-mini',
           reasoningEffort: 'low',
         }),
         getOpenAipKeyStatus: async () => ({saved: false, available: true}),
@@ -347,7 +344,6 @@ test('unavailable secure storage blocks saving while keeping session input', asy
         getAddonLibrary: async () => library,
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
-          model: 'gpt-5.4-mini',
           reasoningEffort: 'low',
         }),
         getOpenAipKeyStatus: async () => ({saved: true, available: false}),
@@ -388,7 +384,6 @@ test('library failures stay local while health and Settings remain available', a
         },
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
-          model: 'gpt-5.4-mini',
           reasoningEffort: 'low',
         }),
         getOpenAipKeyStatus: async () => ({saved: false, available: true}),

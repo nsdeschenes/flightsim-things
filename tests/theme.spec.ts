@@ -52,7 +52,6 @@ test.beforeEach(async ({page}) => {
         getAddonLibrary: async () => [inventory],
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
-          model: 'gpt-5.4-mini',
           reasoningEffort: 'low',
         }),
         getOpenAipKeyStatus: async () => ({saved: false, available: true}),

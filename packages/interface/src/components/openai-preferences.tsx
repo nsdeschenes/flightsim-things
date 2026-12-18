@@ -12,27 +12,14 @@ import {Controls} from './controls';
 import {FieldSelect} from './field-select';
 import {FormField} from './form-field';
 
-const fields = [
-  {
-    name: 'model',
-    label: 'Model',
-    items: {'gpt-5.4-mini': 'GPT-5.4 mini', 'gpt-5.4': 'GPT-5.4'} satisfies Record<
-      OpenAiPreferences['model'],
-      string
-    >,
-  },
-  {
-    name: 'reasoningEffort',
-    label: 'Reasoning effort',
-    items: {
-      none: 'None',
-      low: 'Low',
-      medium: 'Medium',
-      high: 'High',
-      xhigh: 'Extra high',
-    } satisfies Record<OpenAiPreferences['reasoningEffort'], string>,
-  },
-] as const;
+const effortLabels = {
+  none: 'None',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+} satisfies Record<OpenAiPreferences['reasoningEffort'], string>;
 
 export function OpenAiPreferencesForm() {
   const preferences = useQuery(desktopQueries.openAiPreferences);
@@ -43,7 +30,7 @@ export function OpenAiPreferencesForm() {
     <>
       {preferences.isError && (
         <p role="alert" {...stylex.props(feedbackStyles.alert)}>
-          Could not read OpenAI preferences. Save your choices to replace them.
+          Could not read OpenAI preferences. Save your reasoning effort to replace them.
         </p>
       )}
       <PreferencesForm saved={preferences.data} />
@@ -71,29 +58,27 @@ function PreferencesForm({saved}: {saved: OpenAiPreferences | undefined}) {
       }}
     >
       <Controls>
-        {fields.map(({name, label, items}) => (
-          <form.Field key={name} name={name}>
-            {field => (
-              <FormField
-                field={field}
-                label={label}
-                disabled={mutation.isPending}
-                {...stylex.props(controlStyles.field)}
-              >
-                <FieldSelect
-                  items={items}
-                  name={field.name}
-                  value={field.state.value}
-                  onValueChange={value => {
-                    field.handleChange(value);
-                    mutation.reset();
-                  }}
-                  onBlur={field.handleBlur}
-                />
-              </FormField>
-            )}
-          </form.Field>
-        ))}
+        <form.Field name="reasoningEffort">
+          {field => (
+            <FormField
+              field={field}
+              label="Reasoning effort"
+              disabled={mutation.isPending}
+              {...stylex.props(controlStyles.field)}
+            >
+              <FieldSelect
+                items={effortLabels}
+                name={field.name}
+                value={field.state.value}
+                onValueChange={value => {
+                  field.handleChange(value);
+                  mutation.reset();
+                }}
+                onBlur={field.handleBlur}
+              />
+            </FormField>
+          )}
+        </form.Field>
         <form.Subscribe selector={state => state.isDefaultValue}>
           {unchanged => (
             <Button
