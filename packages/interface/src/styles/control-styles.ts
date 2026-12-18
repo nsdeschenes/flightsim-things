@@ -6,6 +6,14 @@ import {spacing} from './spacing.stylex';
 import {typography} from './typography.stylex';
 
 export const controlStyles = stylex.create({
+  field: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: spacing.xs,
+    flexGrow: 1,
+    flexBasis: 180,
+    minWidth: 0,
+  },
   root: {
     minHeight: controls.height,
     paddingBlock: spacing.sm,
