@@ -72,6 +72,36 @@ const calls: Array<{
     result: {saved: false, available: true},
   },
   {
+    name: 'getOpenAiKeyStatus',
+    run: api => api.getOpenAiKeyStatus(),
+    args: ['openai:key-status'],
+    result: {saved: false, available: true},
+  },
+  {
+    name: 'saveOpenAiKey',
+    run: api => api.saveOpenAiKey('key'),
+    args: ['openai:save-key', 'key'],
+    result: {saved: true, available: true},
+  },
+  {
+    name: 'removeOpenAiKey',
+    run: api => api.removeOpenAiKey(),
+    args: ['openai:remove-key'],
+    result: {saved: false, available: true},
+  },
+  {
+    name: 'getOpenAiPreferences',
+    run: api => api.getOpenAiPreferences(),
+    args: ['openai:preferences'],
+    result: {reasoningEffort: 'low'},
+  },
+  {
+    name: 'saveOpenAiPreferences',
+    run: api => api.saveOpenAiPreferences({reasoningEffort: 'high'}),
+    args: ['openai:save-preferences', {reasoningEffort: 'high'}],
+    result: {reasoningEffort: 'high'},
+  },
+  {
     name: 'getRuntimeHealth',
     run: api => api.getRuntimeHealth(),
     args: ['runtime:health'],

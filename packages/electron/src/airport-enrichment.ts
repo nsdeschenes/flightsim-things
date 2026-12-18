@@ -8,6 +8,7 @@ import type {
 } from '@flightsim-things/contract';
 import type {AddonDatabase, AirportMetadata, AirportUpdate} from '@flightsim-things/db';
 
+import {parseApiKey} from './api-key.js';
 import {OpenAipError, validate} from './errors.js';
 
 interface AirportCode {
@@ -46,19 +47,6 @@ export type OpenAipRequest = (
 
 const icaoPattern = /^[A-Z]{4}$/;
 const iataPattern = /^[A-Z]{3}$/;
-
-export function parseOpenAipKey(value: unknown): string {
-  if (
-    typeof value !== 'string' ||
-    !value.trim() ||
-    Array.from(value.trim()).some(
-      character => character.charCodeAt(0) < 33 || character.charCodeAt(0) > 126
-    )
-  ) {
-    throw new Error('Enter a valid OpenAIP API key.');
-  }
-  return value.trim();
-}
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -352,7 +340,7 @@ export const enrichInstalledAirports = Effect.fn(function* (
   key: unknown,
   request: OpenAipRequest = fetch
 ) {
-  const apiKey = yield* validate(() => parseOpenAipKey(key));
+  const apiKey = yield* validate(() => parseApiKey('OpenAIP', key));
   const inventory = yield* database.getInventory(simulator);
   if (!inventory.airports.length) {
     return yield* Effect.fail(

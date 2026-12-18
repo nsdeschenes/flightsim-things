@@ -50,6 +50,10 @@ test.beforeEach(async ({page}) => {
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
         getAddonLibrary: async () => [inventory],
+        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiPreferences: async () => ({
+          reasoningEffort: 'low',
+        }),
         getOpenAipKeyStatus: async () => ({saved: false, available: true}),
         saveCommunityPath: async (_simulator: string, path: string) => ({
           ...inventory,

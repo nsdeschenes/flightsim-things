@@ -7,9 +7,15 @@ import {
   enrichAirportsChannel,
   enrichmentResultSchema,
   openAipKeyStatusChannel,
-  openAipKeyStatusSchema,
+  apiKeyStatusSchema,
   saveOpenAipKeyChannel,
   removeOpenAipKeyChannel,
+  openAiKeyStatusChannel,
+  saveOpenAiKeyChannel,
+  removeOpenAiKeyChannel,
+  openAiPreferencesSchema,
+  openAiPreferencesChannel,
+  saveOpenAiPreferencesChannel,
   runtimeHealthChannel,
   runtimeHealthSchema,
   saveCommunityPathChannel,
@@ -28,9 +34,15 @@ function invoke<S extends Schema.ConstraintDecoder<unknown>>(
 }
 
 const desktop: DesktopApi = {
-  getOpenAipKeyStatus: () => invoke(openAipKeyStatusSchema, openAipKeyStatusChannel),
-  saveOpenAipKey: key => invoke(openAipKeyStatusSchema, saveOpenAipKeyChannel, key),
-  removeOpenAipKey: () => invoke(openAipKeyStatusSchema, removeOpenAipKeyChannel),
+  getOpenAipKeyStatus: () => invoke(apiKeyStatusSchema, openAipKeyStatusChannel),
+  saveOpenAipKey: key => invoke(apiKeyStatusSchema, saveOpenAipKeyChannel, key),
+  removeOpenAipKey: () => invoke(apiKeyStatusSchema, removeOpenAipKeyChannel),
+  getOpenAiKeyStatus: () => invoke(apiKeyStatusSchema, openAiKeyStatusChannel),
+  saveOpenAiKey: key => invoke(apiKeyStatusSchema, saveOpenAiKeyChannel, key),
+  removeOpenAiKey: () => invoke(apiKeyStatusSchema, removeOpenAiKeyChannel),
+  getOpenAiPreferences: () => invoke(openAiPreferencesSchema, openAiPreferencesChannel),
+  saveOpenAiPreferences: preferences =>
+    invoke(openAiPreferencesSchema, saveOpenAiPreferencesChannel, preferences),
   getRuntimeHealth: () => invoke(runtimeHealthSchema, runtimeHealthChannel),
   getAddonLibrary: () => invoke(addonLibrarySchema, addonLibraryChannel),
   saveCommunityPath: (simulator, path) =>

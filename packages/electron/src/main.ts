@@ -13,6 +13,11 @@ import {
   openAipKeyStatusChannel,
   saveOpenAipKeyChannel,
   removeOpenAipKeyChannel,
+  openAiKeyStatusChannel,
+  saveOpenAiKeyChannel,
+  removeOpenAiKeyChannel,
+  openAiPreferencesChannel,
+  saveOpenAiPreferencesChannel,
   runtimeHealthChannel,
   saveCommunityPathChannel,
   scanAddonsChannel,
@@ -21,9 +26,9 @@ import type {RuntimeHealth} from '@flightsim-things/contract';
 import {openDatabase} from '@flightsim-things/db';
 
 import {createAddonLibrary, parseCommunityPath, parseSimulator} from './addons.js';
-import {parseOpenAipKey} from './airport-enrichment.js';
+import {createApiKeyStore, parseApiKey, type KeyEncryption} from './api-key.js';
 import {seedDemoLibrary} from './demo.js';
-import {createOpenAipKeyStore} from './openaip-key.js';
+import {createOpenAi} from './openai.js';
 import {validate} from './errors.js';
 
 const development = process.argv.includes('--dev');
@@ -49,9 +54,8 @@ const application = Effect.scoped(
         : Effect.runPromise(
             Effect.forkIn(operation, scope).pipe(Effect.flatMap(Fiber.join))
           );
-    const database = yield* openDatabase(
-      join(app.getPath('userData'), 'flightsim.sqlite')
-    );
+    const directory = app.getPath('userData');
+    const database = yield* openDatabase(join(directory, 'flightsim.sqlite'));
     if (demo) {
       yield* seedDemoLibrary(database);
     }
@@ -66,17 +70,16 @@ const application = Effect.scoped(
       () => Effect.sync(() => app.removeListener('will-quit', onQuit))
     );
     const library = createAddonLibrary(database);
-    const keyStore = createOpenAipKeyStore(
-      join(app.getPath('userData'), 'openaip-key.enc'),
-      {
-        available: () =>
-          safeStorage.isEncryptionAvailable() &&
-          (process.platform !== 'linux' ||
-            !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())),
-        encrypt: key => safeStorage.encryptString(key),
-        decrypt: bytes => safeStorage.decryptString(bytes),
-      }
-    );
+    const encryption: KeyEncryption = {
+      available: () =>
+        safeStorage.isEncryptionAvailable() &&
+        (process.platform !== 'linux' ||
+          !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())),
+      encrypt: key => safeStorage.encryptString(key),
+      decrypt: bytes => safeStorage.decryptString(bytes),
+    };
+    const openAipKey = createApiKeyStore('OpenAIP', directory, encryption);
+    const openAi = createOpenAi(directory, encryption);
 
     function assertTrustedSender(event: IpcMainInvokeEvent) {
       if (
@@ -128,15 +131,35 @@ const application = Effect.scoped(
     });
     ipcMain.handle(openAipKeyStatusChannel, event => {
       assertTrustedSender(event);
-      return run(keyStore.status());
+      return run(openAipKey.status());
     });
     ipcMain.handle(saveOpenAipKeyChannel, (event, key: unknown) => {
       assertTrustedSender(event);
-      return run(keyStore.save(key));
+      return run(openAipKey.save(key));
     });
     ipcMain.handle(removeOpenAipKeyChannel, event => {
       assertTrustedSender(event);
-      return run(keyStore.remove());
+      return run(openAipKey.remove());
+    });
+    ipcMain.handle(openAiKeyStatusChannel, event => {
+      assertTrustedSender(event);
+      return run(openAi.key.status());
+    });
+    ipcMain.handle(saveOpenAiKeyChannel, (event, key: unknown) => {
+      assertTrustedSender(event);
+      return run(openAi.key.save(key));
+    });
+    ipcMain.handle(removeOpenAiKeyChannel, event => {
+      assertTrustedSender(event);
+      return run(openAi.key.remove());
+    });
+    ipcMain.handle(openAiPreferencesChannel, event => {
+      assertTrustedSender(event);
+      return run(openAi.preferences());
+    });
+    ipcMain.handle(saveOpenAiPreferencesChannel, (event, preferences: unknown) => {
+      assertTrustedSender(event);
+      return run(openAi.savePreferences(preferences));
     });
     ipcMain.handle(
       enrichAirportsChannel,
@@ -147,8 +170,8 @@ const application = Effect.scoped(
             const parsedSimulator = yield* validate(() => parseSimulator(simulator));
             const key =
               apiKey === undefined
-                ? yield* keyStore.load()
-                : yield* validate(() => parseOpenAipKey(apiKey));
+                ? yield* openAipKey.load()
+                : yield* validate(() => parseApiKey('OpenAIP', apiKey));
             return yield* library.enrichAirports(parsedSimulator, key);
           })
         );

@@ -3,11 +3,13 @@ import {mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/pr
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
+import {generateText} from 'ai';
 import {Effect} from 'effect';
 
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 
-import {createOpenAipKeyStore} from './openaip-key.js';
+import {createApiKeyStore} from './api-key.js';
+import {createOpenAi} from './openai.js';
 
 const key = 'private-openaip-key';
 
@@ -36,7 +38,12 @@ async function fixture() {
       ]).toString('utf8');
     },
   };
-  return {directory, path, encryption, store: createOpenAipKeyStore(path, encryption)};
+  return {
+    directory,
+    path,
+    encryption,
+    store: createApiKeyStore('OpenAIP', directory, encryption),
+  };
 }
 
 test('saves encrypted bytes, reloads across store instances, replaces and removes the shared key', async () => {
@@ -53,7 +60,7 @@ test('saves encrypted bytes, reloads across store instances, replaces and remove
     if (process.platform !== 'win32') {
       expect((await stat(f.path)).mode & 0o777).toBe(0o600);
     }
-    const reopened = createOpenAipKeyStore(f.path, f.encryption);
+    const reopened = createApiKeyStore('OpenAIP', f.directory, f.encryption);
     expect(await Effect.runPromise(reopened.load())).toBe(key);
     expect(await Effect.runPromise(reopened.status())).toEqual({
       saved: true,
@@ -106,7 +113,7 @@ test('unavailable encryption cannot save or read but can remove an existing key'
   const f = await fixture();
   try {
     await Effect.runPromise(f.store.save(key));
-    const unavailable = createOpenAipKeyStore(f.path, {
+    const unavailable = createApiKeyStore('OpenAIP', f.directory, {
       ...f.encryption,
       available: () => false,
     });
@@ -138,7 +145,7 @@ test('failed encryption and invalid keys preserve the old value without leaking 
   const f = await fixture();
   try {
     await Effect.runPromise(f.store.save(key));
-    const broken = createOpenAipKeyStore(f.path, {
+    const broken = createApiKeyStore('OpenAIP', f.directory, {
       ...f.encryption,
       encrypt() {
         throw new Error(key);
@@ -178,6 +185,102 @@ test('failed atomic replacement cleans temporary bytes and reports a safe error'
       'Could not remove the saved OpenAIP key. Retry the operation.'
     );
   } finally {
+    await rm(f.directory, {recursive: true, force: true});
+  }
+});
+
+test('OpenAI preferences persist independently of secure storage and reject invalid input', async () => {
+  const f = await fixture();
+  try {
+    const openAi = createOpenAi(f.directory, {...f.encryption, available: () => false});
+    expect(await Effect.runPromise(openAi.preferences())).toEqual({
+      reasoningEffort: 'low',
+    });
+    const path = join(f.directory, 'openai.json');
+    await writeFile(path, JSON.stringify({model: 'gpt-5.4', reasoningEffort: 'high'}));
+    expect(await Effect.runPromise(openAi.preferences())).toEqual({
+      reasoningEffort: 'high',
+    });
+    const preferences = {reasoningEffort: 'none'};
+    await Effect.runPromise(openAi.savePreferences(preferences));
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({reasoningEffort: 'none'});
+    for (const invalid of [
+      {...preferences, model: 'other-provider/model'},
+      {...preferences, reasoningEffort: 'unsupported'},
+      {...preferences, apiKey: key},
+    ]) {
+      await expect(Effect.runPromise(openAi.savePreferences(invalid))).rejects.toThrow(
+        'Choose a supported reasoning effort.'
+      );
+    }
+    const reopened = createOpenAi(f.directory, f.encryption);
+    expect(await Effect.runPromise(reopened.preferences())).toEqual(preferences);
+    await Effect.runPromise(reopened.key.save('test-key'));
+    await writeFile(path, '{"reasoningEffort":"unknown"}');
+    await expect(Effect.runPromise(reopened.model())).rejects.toThrow(
+      'Could not read OpenAI preferences.'
+    );
+    expect(await Effect.runPromise(reopened.key.remove())).toEqual({
+      saved: false,
+      available: true,
+    });
+  } finally {
+    await rm(f.directory, {recursive: true, force: true});
+  }
+});
+
+test('AI SDK requests use GPT-6 Luna with the saved OpenAI key and reasoning effort', async () => {
+  const f = await fixture();
+  const requests: Request[] = [];
+  try {
+    vi.stubEnv('OPENAI_BASE_URL', 'https://example.invalid/v1');
+    vi.stubEnv('OPENAI_API_KEY', 'unrelated-key');
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      requests.push(new Request(url, init));
+      return Response.json({
+        id: 'resp_test',
+        output: [
+          {
+            type: 'message',
+            id: 'msg_test',
+            role: 'assistant',
+            content: [{type: 'output_text', text: 'hello', annotations: []}],
+          },
+        ],
+        usage: {input_tokens: 2, output_tokens: 1},
+      });
+    });
+    const openAi = createOpenAi(f.directory, f.encryption);
+    await Effect.runPromise(f.store.save(key));
+    await expect(Effect.runPromise(openAi.model())).rejects.toThrow(
+      'No OpenAI key is saved'
+    );
+    await Effect.runPromise(openAi.key.save(' test-openai-key '));
+    await expect(Effect.runPromise(openAi.key.save('bad key'))).rejects.toThrow(
+      'Enter a valid OpenAI API key.'
+    );
+    await Effect.runPromise(openAi.savePreferences({reasoningEffort: 'max'}));
+    const reopened = createOpenAi(f.directory, f.encryption);
+    const model = await Effect.runPromise(reopened.model());
+    expect(requests).toHaveLength(0);
+    const result = await generateText({model, prompt: 'Hi', maxRetries: 0});
+    expect(result.text).toBe('hello');
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe('https://api.openai.com/v1/responses');
+    expect(requests[0].headers.get('authorization')).toBe('Bearer test-openai-key');
+    expect(await requests[0].json()).toMatchObject({
+      model: 'gpt-6-luna',
+      reasoning: {effort: 'max'},
+      store: false,
+    });
+    await Effect.runPromise(reopened.key.remove());
+    await expect(Effect.runPromise(reopened.model())).rejects.toThrow(
+      'No OpenAI key is saved'
+    );
+    expect(await Effect.runPromise(f.store.load())).toBe(key);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     await rm(f.directory, {recursive: true, force: true});
   }
 });

@@ -1,4 +1,8 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, type Page} from '@playwright/test';
+
+function openAipSettings(page: Page) {
+  return page.getByRole('region', {name: 'OpenAIP settings'});
+}
 
 test('desktop queries cache reads and publish mutations across routes while offline', async ({
   page,
@@ -25,6 +29,10 @@ test('desktop queries cache reads and publish mutations across routes while offl
           calls.library++;
           return structuredClone(library);
         },
+        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiPreferences: async () => ({
+          reasoningEffort: 'low',
+        }),
         getOpenAipKeyStatus: async () => {
           calls.key++;
           return {saved: false, available: true};
@@ -111,11 +119,13 @@ test('desktop queries cache reads and publish mutations across routes while offl
   await page.getByRole('link', {name: 'Settings', exact: true}).click();
   await expect(simulator.getByRole('textbox')).toHaveValue('/Community');
   await page.getByLabel('OpenAIP API key', {exact: true}).fill('session-secret');
-  await page.getByRole('button', {name: 'Save API key', exact: true}).click();
+  await openAipSettings(page)
+    .getByRole('button', {name: 'Save API key', exact: true})
+    .click();
   await expect(page.getByText('An OpenAIP API key is saved.')).toBeVisible();
   await expect(page.getByLabel('OpenAIP API key', {exact: true})).toHaveValue('');
-  await page.getByRole('button', {name: 'Remove saved key'}).click();
-  await expect(page.getByText('No API key is saved.')).toBeVisible();
+  await openAipSettings(page).getByRole('button', {name: 'Remove saved key'}).click();
+  await expect(openAipSettings(page).getByText('No API key is saved.')).toBeVisible();
   expect(
     await page.evaluate(() => (window as unknown as {calls: unknown}).calls)
   ).toEqual({health: 1, library: 1, key: 1, saves: 2});
@@ -126,7 +136,7 @@ test('browser without the desktop bridge shows connection guidance', async ({pag
   await expect(page.getByRole('status')).toHaveText('Open the desktop app to connect.');
   await page.getByRole('link', {name: 'Settings', exact: true}).click();
   await expect(
-    page.getByRole('button', {name: 'Save API key', exact: true})
+    openAipSettings(page).getByRole('button', {name: 'Save API key', exact: true})
   ).toBeDisabled();
   await expect(page.getByRole('button', {name: 'Save path'})).toHaveCount(0);
 });
@@ -147,6 +157,10 @@ test('path forms validate on submit and keep simulator drafts and pending action
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
         getAddonLibrary: async () => library,
+        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiPreferences: async () => ({
+          reasoningEffort: 'low',
+        }),
         getOpenAipKeyStatus: async () => ({saved: false, available: true}),
         saveCommunityPath: async (simulator: string, communityPath: string) => {
           await new Promise<void>(resolve =>
@@ -208,6 +222,10 @@ test('session key clears on leaving Settings, survives failed mutations and enri
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
         getAddonLibrary: async () => library,
+        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiPreferences: async () => ({
+          reasoningEffort: 'low',
+        }),
         getOpenAipKeyStatus: async () => ({saved: false, available: true}),
         enrichAirports: async (simulator: string, key?: string) => {
           enrichments.push({simulator, key});
@@ -242,7 +260,7 @@ test('session key clears on leaving Settings, survives failed mutations and enri
   });
   await page.goto('http://127.0.0.1:5173/#/settings');
   const key = page.getByLabel('OpenAIP API key', {exact: true});
-  const openAip = page.getByRole('region', {name: 'OpenAIP settings'});
+  const openAip = openAipSettings(page);
   const first = openAip.getByRole('group', {name: 'MSFS 2020', exact: true});
   const second = openAip.getByRole('group', {name: 'MSFS 2024', exact: true});
   await expect(first.getByRole('button', {name: 'Enrich airports'})).toBeDisabled();
@@ -288,10 +306,10 @@ test('session key clears on leaving Settings, survives failed mutations and enri
   await first.getByRole('button', {name: 'Enrich airports'}).click();
   await expect(first.getByText('Updated 1 airports.', {exact: false})).toBeVisible();
   await key.fill('unsaved-secret');
-  await page.getByRole('button', {name: 'Remove saved key'}).click();
+  await openAip.getByRole('button', {name: 'Remove saved key'}).click();
   await expect(page.getByText('Key removal failed')).toBeVisible();
   await expect(key).toHaveValue('unsaved-secret');
-  await page.getByRole('button', {name: 'Remove saved key'}).click();
+  await openAip.getByRole('button', {name: 'Remove saved key'}).click();
   await expect(page.getByText('Saved API key removed.')).toBeVisible();
   await expect(key).toHaveValue('');
   await expect(first.getByRole('button', {name: 'Enrich airports'})).toBeDisabled();
@@ -324,6 +342,10 @@ test('unavailable secure storage blocks saving while keeping session input', asy
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
         getAddonLibrary: async () => library,
+        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiPreferences: async () => ({
+          reasoningEffort: 'low',
+        }),
         getOpenAipKeyStatus: async () => ({saved: true, available: false}),
         saveOpenAipKey: async () => {
           saves++;
@@ -338,7 +360,7 @@ test('unavailable secure storage blocks saving while keeping session input', asy
   ).toBeVisible();
   await key.fill('session-secret');
   await expect(
-    page.getByRole('button', {name: 'Save API key', exact: true})
+    openAipSettings(page).getByRole('button', {name: 'Save API key', exact: true})
   ).toBeDisabled();
   await key.evaluate(input => input.closest('form')!.requestSubmit());
   await expect(key).toHaveValue('session-secret');
@@ -360,6 +382,10 @@ test('library failures stay local while health and Settings remain available', a
         getAddonLibrary: async () => {
           throw new Error('Library unavailable');
         },
+        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiPreferences: async () => ({
+          reasoningEffort: 'low',
+        }),
         getOpenAipKeyStatus: async () => ({saved: false, available: true}),
       },
     });
@@ -371,7 +397,7 @@ test('library failures stay local while health and Settings remain available', a
   await expect(page.getByRole('alert')).toHaveText('Could not load addon library.');
   await page.getByLabel('OpenAIP API key', {exact: true}).fill('session-secret');
   await expect(
-    page.getByRole('button', {name: 'Save API key', exact: true})
+    openAipSettings(page).getByRole('button', {name: 'Save API key', exact: true})
   ).toBeEnabled();
   await page.getByRole('link', {name: 'Scenery', exact: true}).click();
   await expect(page.getByRole('alert')).toHaveText('Could not load addon library.');

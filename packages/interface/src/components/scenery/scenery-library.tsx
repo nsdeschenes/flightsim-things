@@ -1,13 +1,12 @@
 import type {Airport, SimulatorId} from '@flightsim-things/contract';
 import {feedbackStyles} from '../../styles/feedback';
 import {FormField} from '../form-field';
-import {Select} from '@base-ui/react/select';
+import {FieldSelect} from '../field-select';
 import {Tooltip} from '@base-ui/react/tooltip';
 import * as stylex from '@stylexjs/stylex';
 import {controlStyles} from '../../styles/control-styles';
 import {colors} from '../../styles/colors.stylex';
 import {spacing} from '../../styles/spacing.stylex';
-import {radii} from '../../styles/radii.stylex';
 import {typography} from '../../styles/typography.stylex';
 
 import {useForm, useStore} from '@tanstack/react-form';
@@ -88,7 +87,7 @@ export function SceneryLibrary() {
               <FormField
                 field={field}
                 label="Search scenery"
-                {...stylex.props(styles.filterField)}
+                {...stylex.props(controlStyles.field)}
               >
                 <FieldControl
                   name={field.name}
@@ -106,9 +105,9 @@ export function SceneryLibrary() {
                 <FormField
                   field={field}
                   label={label}
-                  {...stylex.props(styles.filterField)}
+                  {...stylex.props(controlStyles.field)}
                 >
-                  <FilterSelect
+                  <FieldSelect
                     items={items}
                     name={field.name}
                     value={name === 'simulator' ? activeSimulator : field.state.value}
@@ -538,59 +537,6 @@ function InstallationRow({
   );
 }
 
-function FilterSelect({
-  items,
-  name,
-  value,
-  onValueChange,
-  onBlur,
-}: {
-  items: Record<string, string>;
-  name: string;
-  value: string;
-  onValueChange: (value: string) => void;
-  onBlur: () => void;
-}) {
-  return (
-    <Select.Root
-      items={items}
-      name={name}
-      value={value}
-      onValueChange={next => {
-        if (next !== null) {
-          onValueChange(next);
-        }
-      }}
-    >
-      <Select.Trigger
-        onBlur={onBlur}
-        {...stylex.props(controlStyles.root, styles.selectTrigger)}
-      >
-        <Select.Value />
-        <Select.Icon>▾</Select.Icon>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Positioner sideOffset={4}>
-          <Select.Popup {...stylex.props(styles.selectPopup)}>
-            <Select.List>
-              {Object.entries(items).map(([itemValue, label]) => (
-                <Select.Item
-                  key={itemValue}
-                  value={itemValue}
-                  {...stylex.props(styles.selectItem)}
-                >
-                  <Select.ItemText>{label}</Select.ItemText>
-                  <Select.ItemIndicator>✓</Select.ItemIndicator>
-                </Select.Item>
-              ))}
-            </Select.List>
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
-    </Select.Root>
-  );
-}
-
 function Folder({record}: {record: Installation}) {
   return (
     <Tooltip.Root>
@@ -611,55 +557,6 @@ function Folder({record}: {record: Installation}) {
   );
 }
 const styles = stylex.create({
-  filterField: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: spacing.xs,
-    flexGrow: 1,
-    flexBasis: 180,
-    minWidth: 0,
-  },
-  selectTrigger: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.lg,
-    minWidth: 180,
-    width: '100%',
-  },
-  selectPopup: {
-    backgroundColor: colors.surface,
-    color: colors.text,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colors.controlBorder,
-    borderRadius: radii.control,
-    padding: spacing.xs,
-    minWidth: 'var(--anchor-width)',
-    maxHeight: 'var(--available-height)',
-    overflowY: 'auto',
-    zIndex: 10,
-  },
-  selectItem: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.lg,
-    padding: spacing.sm,
-    borderRadius: radii.sm,
-    cursor: 'pointer',
-    backgroundColor: {
-      default: colors.transparent,
-      ':is([data-selected])': colors.selected,
-      ':is([data-highlighted])': colors.primary,
-    },
-    color: {
-      default: colors.text,
-      ':is([data-selected])': colors.onSelected,
-      ':is([data-highlighted])': colors.onPrimary,
-    },
-    outlineStyle: 'none',
-  },
   summary: {
     marginBlock: spacing.lg,
     color: colors.textMuted,

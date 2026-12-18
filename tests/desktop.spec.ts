@@ -139,6 +139,11 @@ test('desktop scans and persists simulator inventories through the isolated prel
           'getOpenAipKeyStatus',
           'saveOpenAipKey',
           'removeOpenAipKey',
+          'getOpenAiKeyStatus',
+          'saveOpenAiKey',
+          'removeOpenAiKey',
+          'getOpenAiPreferences',
+          'saveOpenAiPreferences',
           'getRuntimeHealth',
           'getAddonLibrary',
           'saveCommunityPath',
@@ -185,6 +190,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
       const msfs2020 = page.getByRole('region', {name: 'MSFS 2020', exact: true});
       const msfs2024 = page.getByRole('region', {name: 'MSFS 2024', exact: true});
       const openAip = page.getByRole('region', {name: 'OpenAIP settings'});
+      const openAi = page.getByRole('region', {name: 'OpenAI settings'});
       const enrich2024 = openAip.getByRole('group', {name: 'MSFS 2024', exact: true});
       await expect(openAip.getByRole('button', {name: 'Enrich airports'})).toHaveCount(0);
       await expect(msfs2020.locator('label', {hasText: 'Community folder'})).toHaveCSS(
@@ -285,8 +291,20 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(page.getByLabel('OpenAIP API key')).toHaveValue('');
       await page.getByLabel('OpenAIP API key').fill('desktop-test-key');
       await expect(
-        page.getByRole('button', {name: 'Save API key', exact: true})
+        openAip.getByRole('button', {name: 'Save API key', exact: true})
       ).toBeDisabled();
+      await test.step('Save reasoning effort without secure key storage', async () => {
+        await expect(openAi.getByLabel('OpenAI API key')).toBeDisabled();
+        await expect(openAi.getByRole('button', {name: 'Save API key'})).toBeDisabled();
+        await expect(openAi.getByText(/GPT-6 Luna/)).toBeVisible();
+        await expect(openAi.getByRole('combobox')).toHaveCount(1);
+        const effort = openAi.getByRole('combobox', {name: 'Reasoning effort'});
+        await expect(effort).toContainText('Low');
+        await effort.click();
+        await page.getByRole('option', {name: 'Max', exact: true}).click();
+        await openAi.getByRole('button', {name: 'Save preferences'}).click();
+        await expect(openAi.getByText('Preferences saved.')).toBeVisible();
+      });
       await enrich2024.getByRole('button', {name: 'Enrich airports'}).click();
       await expect(
         enrich2024.getByText('Updated 1 airports.', {exact: false})
@@ -296,9 +314,18 @@ test('desktop scans and persists simulator inventories through the isolated prel
       });
       await page.reload();
       await page.getByLabel('OpenAIP API key').fill('desktop-test-key');
-      await page.getByRole('button', {name: 'Save API key', exact: true}).click();
-      await expect(page.getByText('API key saved.', {exact: true})).toBeVisible();
+      await openAip.getByRole('button', {name: 'Save API key', exact: true}).click();
+      await expect(openAip.getByText('API key saved.', {exact: true})).toBeVisible();
       await expect(page.getByLabel('OpenAIP API key')).toHaveValue('');
+      await test.step('Save a separate OpenAI key', async () => {
+        await expect(openAi.getByText('No API key is saved.')).toBeVisible();
+        const key = openAi.getByLabel('OpenAI API key');
+        await expect(key).toHaveAttribute('type', 'password');
+        await key.fill('sk-test-openai');
+        await openAi.getByRole('button', {name: 'Save API key'}).click();
+        await expect(openAi.getByText('API key saved.', {exact: true})).toBeVisible();
+        await expect(key).toHaveValue('');
+      });
       await enrich2024.getByRole('button', {name: 'Enrich airports'}).click();
       await expect(
         enrich2024.getByText('Updated 1 airports.', {exact: false})
@@ -387,6 +414,21 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await reopened.getByRole('link', {name: 'Settings', exact: true}).click();
       await expect(reopened.getByLabel('OpenAIP API key')).toHaveValue('');
       await expect(reopened.getByText('An OpenAIP API key is saved.')).toBeVisible();
+      await test.step('Restore preferences and remove only the OpenAI key', async () => {
+        const settings = reopened.getByRole('region', {name: 'OpenAI settings'});
+        await expect(settings.getByLabel('OpenAI API key')).toHaveValue('');
+        await expect(settings.getByText('An OpenAI API key is saved.')).toBeVisible();
+        await expect(
+          settings.getByRole('combobox', {name: 'Reasoning effort'})
+        ).toContainText('Max');
+        await settings.getByRole('button', {name: 'Remove saved key'}).click();
+        await expect(settings.getByText('No API key is saved.')).toBeVisible();
+        expect(
+          await reopened.evaluate(() => window.desktop!.getOpenAiPreferences())
+        ).toEqual({
+          reasoningEffort: 'max',
+        });
+      });
       await app.evaluate(() => {
         globalThis.fetch = async (_url, init) => {
           if (
@@ -399,19 +441,19 @@ test('desktop scans and persists simulator inventories through the isolated prel
           );
         };
       });
-      const reopenedEnrich2024 = reopened
-        .getByRole('region', {name: 'OpenAIP settings'})
+      const reopenedOpenAip = reopened.getByRole('region', {name: 'OpenAIP settings'});
+      const reopenedEnrich2024 = reopenedOpenAip
         .getByRole('group', {name: 'MSFS 2024', exact: true})
         .getByRole('button', {name: 'Enrich airports'});
       await reopenedEnrich2024.click();
       await expect(
         reopened.getByText('Updated 0 airports.', {exact: false})
       ).toBeVisible();
-      await reopened.getByRole('button', {name: 'Remove saved key'}).click();
+      await reopenedOpenAip.getByRole('button', {name: 'Remove saved key'}).click();
       await expect(
-        reopened.getByText('Saved API key removed.', {exact: true})
+        reopenedOpenAip.getByText('Saved API key removed.', {exact: true})
       ).toBeVisible();
-      await expect(reopened.getByText('No API key is saved.')).toBeVisible();
+      await expect(reopenedOpenAip.getByText('No API key is saved.')).toBeVisible();
       await expect(reopenedEnrich2024).toBeDisabled();
       await expect(
         reopened
@@ -447,6 +489,19 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(reopened.getByRole('button', {name: 'Enriched airport'})).toHaveCount(
         0
       );
+      await test.step('Replace unreadable OpenAI preferences from Settings', async () => {
+        await writeFile(join(directory, 'openai.json'), '{');
+        await reopened.reload();
+        await reopened.getByRole('link', {name: 'Settings', exact: true}).click();
+        const settings = reopened.getByRole('region', {name: 'OpenAI settings'});
+        await expect(settings.getByRole('alert')).toContainText('Could not read');
+        await settings.getByRole('button', {name: 'Save preferences'}).click();
+        await expect(settings.getByText('Preferences saved.')).toBeVisible();
+        await expect(settings.getByRole('alert')).toHaveCount(0);
+        expect(
+          await reopened.evaluate(() => window.desktop!.getOpenAiPreferences())
+        ).toEqual({reasoningEffort: 'low'});
+      });
     } finally {
       await app.close();
     }

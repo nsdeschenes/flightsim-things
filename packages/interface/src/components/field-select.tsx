@@ -1,0 +1,103 @@
+import {Select} from '@base-ui/react/select';
+import * as stylex from '@stylexjs/stylex';
+import {controlStyles} from '../styles/control-styles';
+import {colors} from '../styles/colors.stylex';
+import {spacing} from '../styles/spacing.stylex';
+import {radii} from '../styles/radii.stylex';
+
+export function FieldSelect<Value extends string>({
+  items,
+  name,
+  value,
+  onValueChange,
+  onBlur,
+}: {
+  items: Record<string, string>;
+  name: string;
+  value: Value;
+  onValueChange: (value: Value) => void;
+  onBlur: () => void;
+}) {
+  return (
+    <Select.Root<Value>
+      items={items}
+      name={name}
+      value={value}
+      onValueChange={next => {
+        if (next !== null) {
+          onValueChange(next);
+        }
+      }}
+    >
+      <Select.Trigger
+        onBlur={onBlur}
+        {...stylex.props(controlStyles.root, selectStyles.selectTrigger)}
+      >
+        <Select.Value />
+        <Select.Icon>▾</Select.Icon>
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Positioner sideOffset={4}>
+          <Select.Popup {...stylex.props(selectStyles.selectPopup)}>
+            <Select.List>
+              {Object.entries(items).map(([itemValue, label]) => (
+                <Select.Item
+                  key={itemValue}
+                  value={itemValue}
+                  {...stylex.props(selectStyles.selectItem)}
+                >
+                  <Select.ItemText>{label}</Select.ItemText>
+                  <Select.ItemIndicator>✓</Select.ItemIndicator>
+                </Select.Item>
+              ))}
+            </Select.List>
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
+  );
+}
+
+const selectStyles = stylex.create({
+  selectTrigger: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.lg,
+    minWidth: 180,
+    width: '100%',
+  },
+  selectPopup: {
+    backgroundColor: colors.surface,
+    color: colors.text,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: colors.controlBorder,
+    borderRadius: radii.control,
+    padding: spacing.xs,
+    minWidth: 'var(--anchor-width)',
+    maxHeight: 'var(--available-height)',
+    overflowY: 'auto',
+    zIndex: 10,
+  },
+  selectItem: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.lg,
+    padding: spacing.sm,
+    borderRadius: radii.sm,
+    cursor: 'pointer',
+    backgroundColor: {
+      default: colors.transparent,
+      ':is([data-selected])': colors.selected,
+      ':is([data-highlighted])': colors.primary,
+    },
+    color: {
+      default: colors.text,
+      ':is([data-selected])': colors.onSelected,
+      ':is([data-highlighted])': colors.onPrimary,
+    },
+    outlineStyle: 'none',
+  },
+});

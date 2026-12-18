@@ -1,6 +1,7 @@
 import {createSelectSchema} from 'drizzle-orm/effect-schema';
 import {Schema, Struct} from 'effect';
 
+import {reasoningEfforts} from './openai.js';
 import {simulators} from './simulators.js';
 import type {SimulatorId} from './simulators.js';
 import {addons, airports} from './tables.js';
@@ -13,6 +14,12 @@ export const enrichAirportsChannel = 'airports:enrich';
 export const openAipKeyStatusChannel = 'openaip:key-status';
 export const saveOpenAipKeyChannel = 'openaip:save-key';
 export const removeOpenAipKeyChannel = 'openaip:remove-key';
+
+export const openAiKeyStatusChannel = 'openai:key-status';
+export const saveOpenAiKeyChannel = 'openai:save-key';
+export const removeOpenAiKeyChannel = 'openai:remove-key';
+export const openAiPreferencesChannel = 'openai:preferences';
+export const saveOpenAiPreferencesChannel = 'openai:save-preferences';
 
 export {simulators} from './simulators.js';
 export type {SimulatorId} from './simulators.js';
@@ -73,16 +80,28 @@ export const runtimeHealthSchema = Schema.Struct({
 }).mapFields(Struct.map(Schema.mutableKey));
 export type RuntimeHealth = typeof runtimeHealthSchema.Type;
 
-export const openAipKeyStatusSchema = Schema.Struct({
+export type ApiKeyProvider = 'OpenAIP' | 'OpenAI';
+
+export const apiKeyStatusSchema = Schema.Struct({
   saved: Schema.Boolean,
   available: Schema.Boolean,
 }).mapFields(Struct.map(Schema.mutableKey));
-export type OpenAipKeyStatus = typeof openAipKeyStatusSchema.Type;
+export type ApiKeyStatus = typeof apiKeyStatusSchema.Type;
+
+export const openAiPreferencesSchema = Schema.Struct({
+  reasoningEffort: Schema.Literals(reasoningEfforts),
+});
+export type OpenAiPreferences = typeof openAiPreferencesSchema.Type;
 
 export interface DesktopApi {
-  getOpenAipKeyStatus(): Promise<OpenAipKeyStatus>;
-  saveOpenAipKey(key: string): Promise<OpenAipKeyStatus>;
-  removeOpenAipKey(): Promise<OpenAipKeyStatus>;
+  getOpenAipKeyStatus(): Promise<ApiKeyStatus>;
+  saveOpenAipKey(key: string): Promise<ApiKeyStatus>;
+  removeOpenAipKey(): Promise<ApiKeyStatus>;
+  getOpenAiKeyStatus(): Promise<ApiKeyStatus>;
+  saveOpenAiKey(key: string): Promise<ApiKeyStatus>;
+  removeOpenAiKey(): Promise<ApiKeyStatus>;
+  getOpenAiPreferences(): Promise<OpenAiPreferences>;
+  saveOpenAiPreferences(preferences: OpenAiPreferences): Promise<OpenAiPreferences>;
   getRuntimeHealth(): Promise<RuntimeHealth>;
   getAddonLibrary(): Promise<SimulatorInventory[]>;
   saveCommunityPath(simulator: SimulatorId, path: string): Promise<SimulatorInventory>;
