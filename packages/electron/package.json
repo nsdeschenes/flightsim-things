@@ -15,9 +15,11 @@
     "start": "electron ."
   },
   "dependencies": {
+    "@ai-sdk/openai": "4.0.137",
     "@flightsim-things/contract": "workspace:*",
     "@flightsim-things/db": "workspace:*",
     "@xmldom/xmldom": "0.9.12",
+    "ai": "7.1.9",
     "effect": "4.2.1"
   },
   "devDependencies": {

@@ -13,6 +13,10 @@ export class OpenAipError extends Data.TaggedError('OpenAipError')<{
   message: string;
 }> {}
 
+export class PreferencesError extends Data.TaggedError('PreferencesError')<{
+  message: string;
+}> {}
+
 export class KeyStoreError extends Data.TaggedError('KeyStoreError')<{
   message: string;
 }> {}

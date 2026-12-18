@@ -1,4 +1,4 @@
-import type {OpenAipKeyStatus} from '@flightsim-things/contract';
+import type {ApiKeyProvider, ApiKeyStatus} from '@flightsim-things/contract';
 import * as stylex from '@stylexjs/stylex';
 import {feedbackStyles} from '../styles/feedback';
 import {FormField} from '../components/form-field';
@@ -17,7 +17,8 @@ import {Heading} from '../components/heading';
 import {Section} from '../components/section';
 import {SimulatorSettings} from '../components/simulator-settings';
 import {AirportEnrichment} from '../components/airport-enrichment';
-import {desktopQueries} from '../queries';
+import {apiKeys, apiKeyMutationOptions, desktopQueries} from '../queries';
+import {OpenAiPreferencesForm} from '../components/openai-preferences';
 
 export const Route = createFileRoute('/settings')({component: Settings});
 
@@ -26,7 +27,8 @@ function Settings() {
   return (
     <>
       <Heading>Settings</Heading>
-      <OpenAipSettings />
+      <KeySettings provider="OpenAIP" />
+      <KeySettings provider="OpenAI" />
       {inventories.isError && (
         <p role="alert" {...stylex.props(feedbackStyles.alert)}>
           Could not load addon library.
@@ -40,41 +42,37 @@ function Settings() {
 }
 
 type KeyAction = 'save' | 'remove';
-type KeyMutation = UseMutationResult<OpenAipKeyStatus, Error, KeyAction>;
+type KeyMutation = UseMutationResult<ApiKeyStatus, Error, KeyAction>;
 
-function OpenAipSettings() {
+function KeySettings({provider}: {provider: ApiKeyProvider}) {
+  const inputId = `${provider.toLowerCase()}-key`;
   const keyForm = useForm({
     defaultValues: {apiKey: ''},
     validationLogic: revalidateLogic(),
     onSubmit: () => {
       if (canSave) {
-        keyMutation.mutate('save');
+        keyMutation.mutate('save', {onSuccess: () => keyForm.reset()});
       }
     },
   });
   const apiKey = useStore(keyForm.store, state => state.values.apiKey);
   const queryClient = useQueryClient();
-  const inventories = useQuery(desktopQueries.scannedLibrary);
-  const savedKey = useQuery(desktopQueries.keyStatus);
-  const keyMutation = useMutation({
-    gcTime: 0,
-    mutationFn: (action: KeyAction) =>
-      action === 'save'
-        ? window.desktop!.saveOpenAipKey(apiKey)
-        : window.desktop!.removeOpenAipKey(),
-    onSuccess: async value => {
-      await queryClient.cancelQueries({queryKey: desktopQueries.keyStatus.queryKey});
-      queryClient.setQueryData(desktopQueries.keyStatus.queryKey, value);
-      keyForm.reset();
-    },
-  });
+  const savedKey = useQuery(apiKeys[provider].status);
+  const keyMutation = useMutation(
+    apiKeyMutationOptions(queryClient, provider, () => keyForm.getFieldValue('apiKey'))
+  );
   const status = savedKey.data;
-  const {canSave, canRemove} = keyPermissions(apiKey, keyMutation.isPending, status);
+  const {canSave, canRemove, inputDisabled} = keyPermissions(
+    provider,
+    apiKey,
+    keyMutation.isPending,
+    status
+  );
 
   return (
-    <Section aria-label="OpenAIP settings">
-      <Heading>OpenAIP</Heading>
-      <KeyStatus status={status} />
+    <Section aria-label={`${provider} settings`}>
+      <Heading>{provider}</Heading>
+      <KeyStatus provider={provider} status={status} />
       <form
         noValidate
         onSubmit={event => {
@@ -86,19 +84,19 @@ function OpenAipSettings() {
           name="apiKey"
           validators={{
             onDynamic: ({value}) =>
-              !value.trim() ? 'Enter an OpenAIP API key.' : undefined,
+              !value.trim() ? `Enter an ${provider} API key.` : undefined,
           }}
         >
           {field => (
             <FormField
               field={field}
-              label="OpenAIP API key"
-              inputId="openaip-key"
-              disabled={keyMutation.isPending}
+              label={`${provider} API key`}
+              inputId={inputId}
+              disabled={inputDisabled}
             >
               <Controls>
                 <FieldControl
-                  id="openaip-key"
+                  id={inputId}
                   type="password"
                   autoComplete="off"
                   value={field.state.value}
@@ -107,67 +105,118 @@ function OpenAipSettings() {
                     field.handleChange(value);
                     keyMutation.reset();
                   }}
-                  disabled={keyMutation.isPending}
+                  disabled={inputDisabled}
                 />
                 <KeyActions
                   canSave={canSave}
                   canRemove={canRemove}
                   mutation={keyMutation}
+                  onRemove={() =>
+                    keyMutation.mutate('remove', {onSuccess: () => keyForm.reset()})
+                  }
                 />
               </Controls>
             </FormField>
           )}
         </keyForm.Field>
       </form>
-      <p>
-        Unsaved keys clear when you leave Settings. Leave the field empty to use the key
-        saved securely on this device.
-      </p>
-      <StorageNotice status={status} />
+      <KeyHelp provider={provider} unavailable={status?.available === false} />
       <KeyFeedback mutation={keyMutation} statusFailed={savedKey.isError} />
-      {inventories.data?.map(inventory => (
-        <AirportEnrichment
-          key={`${inventory.simulator}/${inventory.scannedAt}`}
-          inventory={inventory}
-          apiKey={apiKey}
-          canUseSavedKey={Boolean(status?.saved && status.available)}
-        />
-      ))}
+      {provider === 'OpenAIP' ? (
+        <EnrichmentSettings apiKey={apiKey} status={status} />
+      ) : (
+        <OpenAiPreferencesForm />
+      )}
     </Section>
   );
 }
 
+function KeyStatus({
+  provider,
+  status,
+}: {
+  provider: ApiKeyProvider;
+  status: ApiKeyStatus | undefined;
+}) {
+  if (!status) {
+    return null;
+  }
+  return (
+    <p>{status.saved ? `An ${provider} API key is saved.` : 'No API key is saved.'}</p>
+  );
+}
+
+function KeyHelp({
+  provider,
+  unavailable,
+}: {
+  provider: ApiKeyProvider;
+  unavailable: boolean;
+}) {
+  return (
+    <>
+      {provider === 'OpenAIP' ? (
+        <p>
+          Unsaved keys clear when you leave Settings. Leave the field empty to use the key
+          saved securely on this device.
+        </p>
+      ) : (
+        <p>Saving these settings makes no requests to OpenAI.</p>
+      )}
+      {unavailable && (
+        <p>
+          {provider === 'OpenAIP'
+            ? 'Secure storage is unavailable. Enter a key to use while Settings is open.'
+            : 'Secure storage is unavailable. You can still change your model and reasoning effort.'}
+        </p>
+      )}
+    </>
+  );
+}
+
+function EnrichmentSettings({
+  apiKey,
+  status,
+}: {
+  apiKey: string;
+  status: ApiKeyStatus | undefined;
+}) {
+  const inventories = useQuery(desktopQueries.scannedLibrary);
+  return inventories.data?.map(inventory => (
+    <AirportEnrichment
+      key={`${inventory.simulator}/${inventory.scannedAt}`}
+      inventory={inventory}
+      apiKey={apiKey}
+      canUseSavedKey={Boolean(status?.saved && status.available)}
+    />
+  ));
+}
+
 function keyPermissions(
+  provider: ApiKeyProvider,
   apiKey: string,
   pending: boolean,
-  status: OpenAipKeyStatus = {saved: false, available: false}
+  status: ApiKeyStatus = {saved: false, available: false}
 ) {
-  return {
-    canSave: !pending && status.available && Boolean(apiKey.trim()),
-    canRemove: !pending && status.saved,
-  };
-}
-
-function KeyStatus({status}: {status: OpenAipKeyStatus | undefined}) {
-  return <p>{status?.saved ? 'An OpenAIP API key is saved.' : 'No API key is saved.'}</p>;
-}
-
-function StorageNotice({status}: {status: OpenAipKeyStatus | undefined}) {
-  if (status?.available === false) {
-    return (
-      <p>Secure storage is unavailable. Enter a key to use while Settings is open.</p>
-    );
+  if (pending) {
+    return {canSave: false, canRemove: false, inputDisabled: true};
   }
-  return null;
+  return {
+    canSave: status.available && Boolean(apiKey.trim()),
+    canRemove: status.saved,
+    inputDisabled: provider === 'OpenAI' && !status.available,
+  };
 }
 
 function KeyActions({
   canSave,
   canRemove,
+  onRemove,
   mutation,
 }: {
   canSave: boolean;
   canRemove: boolean;
+  onRemove: () => void;
   mutation: KeyMutation;
 }) {
   const action = mutation.isPending ? mutation.variables : null;
@@ -176,11 +225,7 @@ function KeyActions({
       <Button type="submit" disabled={!canSave}>
         {action === 'save' ? 'Saving…' : 'Save API key'}
       </Button>
-      <Button
-        type="button"
-        onClick={() => mutation.mutate('remove')}
-        disabled={!canRemove}
-      >
+      <Button type="button" onClick={onRemove} disabled={!canRemove}>
         {action === 'remove' ? 'Removing…' : 'Remove saved key'}
       </Button>
     </>

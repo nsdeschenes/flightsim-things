@@ -66,6 +66,18 @@ library.
 
 To run the production output, run `pnpm build`, then `pnpm start`.
 
+### Configure OpenAI
+
+In **Settings**, under **OpenAI**, enter your OpenAI API key and select **Save API key**.
+The app encrypts the key on this device. To replace it, save a new key.
+**Remove saved key** leaves your model preferences and OpenAIP key intact.
+
+Choose a **Model** and **Reasoning effort**, then select **Save preferences**.
+The defaults are GPT-5.4 mini and low effort. You can save preferences even if
+secure key storage is unavailable.
+
+Saving these settings makes no request to OpenAI. The app does not yet suggest routes.
+
 ## Package ownership
 
 | Package              | Owns                                                          | Workspace dependencies |
@@ -75,11 +87,12 @@ To run the production output, run `pnpm build`, then `pnpm start`.
 | `packages/contract`  | `DesktopApi`, `RuntimeHealth`, and the IPC channel name       | None                   |
 | `packages/db`        | Drizzle schema, migrations, and addon storage                 | contract               |
 
-The renderer cannot import the database or Node APIs. Its preload API exposes one
-method, `getRuntimeHealth()`. Vite allows inline scripts during development for React
-refresh. Production keeps `script-src 'self'`. Main accepts requests only from the application's main
-frame and expected URL, executes `SELECT 1`, and returns the typed response. New
-windows, renderer navigation, and permission requests are denied.
+The renderer cannot import the database or Node APIs. The preload API exposes
+typed methods for health, the addon library, and settings. Only the main process
+can decrypt saved keys or create an OpenAI model with the Vercel AI SDK.
+It accepts requests only from the application's main frame and expected URL.
+Vite allows inline scripts during development for React refresh. Production keeps
+`script-src 'self'`. New windows, renderer navigation, and permission requests are denied.
 
 The database lives at `app.getPath('userData')/flightsim.sqlite`. `openDatabase()`
 applies pending Drizzle migrations before returning the handle. Table definitions

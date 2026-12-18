@@ -10,7 +10,8 @@ import type {Airport} from '@flightsim-things/contract';
 import {openDatabase} from '@flightsim-things/db';
 
 import {createAddonLibrary} from './addons.js';
-import {enrichInstalledAirports, parseOpenAipKey} from './airport-enrichment.js';
+import {parseApiKey} from './api-key.js';
+import {enrichInstalledAirports} from './airport-enrichment.js';
 
 type Request = NonNullable<Parameters<typeof enrichInstalledAirports>[3]>;
 
@@ -479,9 +480,9 @@ test('rolls back a failed database update and skips rows whose identity changed 
 });
 
 test('rejects missing and malformed keys without echoing them', async () => {
-  expect(parseOpenAipKey(` ${key} `)).toBe(key);
+  expect(parseApiKey('OpenAIP', ` ${key} `)).toBe(key);
   for (const value of [undefined, null, '', '  ', `${key}\nheader`, `${key}\0`]) {
-    expect(() => parseOpenAipKey(value)).toThrow('Enter a valid OpenAIP API key.');
+    expect(() => parseApiKey('OpenAIP', value)).toThrow('Enter a valid OpenAIP API key.');
   }
   const f = await fixture();
   try {
