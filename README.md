@@ -65,6 +65,8 @@ the library without an airport point.
 Open **Scenery** to see airports with coordinates on the offline atlas.
 Select a marker or an installation, then choose **Focus airport** to center it.
 If several installations share a marker, you can choose one in **Installation details**.
+Use **−** and **+** in the lower left to zoom. **Reset** returns to the initial
+view and keeps your selected airport and map layer.
 
 Select **OpenStreetMap** for street and runway detail. This sends requests for
 the visible area to OpenStreetMap. The tile coordinates reveal which area you

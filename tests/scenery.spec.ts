@@ -81,6 +81,11 @@ test('scenery links filtered installations and map without moving the camera on 
   ).toBeVisible();
   const markers = map.getByTestId('airport-marker');
   await expect(markers).toHaveCount(2);
+  const equator = (await markers.first().boundingBox())!;
+  const north = (await markers.last().boundingBox())!;
+  // The two airports are 73 degrees apart in longitude, at 0° and 45° north.
+  expect((equator.x - north.x) / initialBox!.width).toBeCloseTo(73 / 360, 3);
+  expect((equator.y - north.y) / initialBox!.width).toBeCloseTo(0.140275, 3);
   await markers.first().click();
   await expect(
     page
@@ -108,8 +113,13 @@ test('scenery links filtered installations and map without moving the camera on 
   await page.getByRole('button', {name: 'Focus airport'}).click();
   await expect(map).toHaveAttribute('data-camera', /,6$/);
   await expect(coastline).not.toHaveAttribute('d', coastlinePath!);
-  await page.getByRole('button', {name: 'World overview'}).click();
+  const zoomControls = page.getByRole('group', {name: 'Map controls'});
+  await zoomControls.getByRole('button', {name: 'Zoom out'}).click();
+  await expect(map).toHaveAttribute('data-camera', /,4$/);
+  const reset = zoomControls.getByRole('button', {name: 'Reset map'});
+  await reset.click();
   await expect(map).toHaveAttribute('data-camera', '0,0,1');
+  await expect(details.getByRole('heading', {name: 'Coincident airport'})).toBeVisible();
   const box = await map.boundingBox();
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
   const overviewPath = await coastline.getAttribute('d');
@@ -128,6 +138,8 @@ test('scenery links filtered installations and map without moving the camera on 
   expect(pannedCamera[0]).toBeCloseTo(zoomedCamera[0]! + 40);
   expect(pannedCamera[1]).toBeCloseTo(zoomedCamera[1]! + 20);
   expect(pannedCamera[2]).toBe(zoomedCamera[2]);
+  await reset.click();
+  await expect(coastline).toHaveAttribute('d', overviewPath!);
   await page.getByRole('combobox', {name: 'Simulator', exact: true}).click();
   await page.getByRole('option', {name: 'MSFS 2020', exact: true}).click();
   await expect(
@@ -225,7 +237,7 @@ test('OpenStreetMap lines up with the selected airport and recovers from a tile 
   expect(marker.y + marker.height / 2).toBeCloseTo(box.y + box.height / 2, 0);
 
   offline = true;
-  await page.getByRole('button', {name: 'World overview'}).click();
+  await page.getByRole('button', {name: 'Reset map'}).click();
   await expect(page.getByText(/OpenStreetMap unavailable/)).toBeVisible();
   await expect(map.getByTestId('map-land')).toBeVisible();
   await expect(streets).toHaveAttribute('aria-pressed', 'false');

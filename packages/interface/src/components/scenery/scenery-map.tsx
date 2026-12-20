@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import {dragEnable} from 'd3-drag';
-import {geoEqualEarth, geoMercator, type GeoProjection} from 'd3-geo';
+import {geoMercator, type GeoProjection} from 'd3-geo';
 import {select} from 'd3-selection';
 import {zoom, zoomIdentity, type ZoomBehavior} from 'd3-zoom';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -17,35 +17,24 @@ import {polarLimit, StreetTiles, tileSize} from './street-tiles';
 type Layer = 'atlas' | 'streets' | 'unavailable';
 type Size = {width: number; height: number};
 
-function mapProjection({width, height}: Size, streets: boolean, camera = zoomIdentity) {
-  const projection = streets
-    ? geoMercator()
-        .scale(width / (2 * Math.PI))
-        .translate([width / 2, height / 2 + width / 16])
-    : geoEqualEarth().fitExtent(
-        [
-          [15, 15],
-          [Math.max(16, width - 15), Math.max(16, height - 15)],
-        ],
-        {type: 'Sphere'}
-      );
-  return projection
-    .translate(camera.apply(projection.translate()))
-    .scale(projection.scale() * camera.k);
+function equatorY({width, height}: Size) {
+  return height / 2 + width / 16;
 }
 
-function project(projection: GeoProjection, streets: boolean, [lon, lat]: Position) {
-  return projection([
-    lon,
-    streets ? Math.max(-polarLimit, Math.min(polarLimit, lat)) : lat,
-  ])!;
+function mapProjection(size: Size, camera = zoomIdentity) {
+  return geoMercator()
+    .scale((size.width * camera.k) / (2 * Math.PI))
+    .translate(camera.apply([size.width / 2, equatorY(size)]));
+}
+
+function project(projection: GeoProjection, [lon, lat]: Position) {
+  return projection([lon, Math.max(-polarLimit, Math.min(polarLimit, lat))])!;
 }
 
 function visibleMarkers(
   groups: LocationGroup[],
   selected: LocationGroup | undefined,
   projection: GeoProjection,
-  streets: boolean,
   {width, height}: Size
 ) {
   const ordered = selected
@@ -53,7 +42,7 @@ function visibleMarkers(
     : groups;
   return ordered
     .map(group => {
-      const [x, y] = project(projection, streets, group.position);
+      const [x, y] = project(projection, group.position);
       const {airport} = group.records[0];
       return {group, x, y, code: airport.icaoCode || airport.iataCode};
     })
@@ -107,20 +96,17 @@ function useMapCamera(streets: boolean) {
   }, []);
 
   useEffect(() => {
-    const {width, height} = size;
-    const top = height / 2 + width / 16 - width / 2;
+    const {width} = size;
+    const top = equatorY(size) - width / 2;
     behavior.current
       ?.scaleExtent([1, streets ? (tileSize * 2 ** 19) / width : 15])
       .translateExtent([
-        [0, streets ? top : 0],
-        [width, streets ? top + width : height],
+        [0, top],
+        [width, top + width],
       ]);
   }, [size, streets]);
 
-  const projection = useMemo(
-    () => mapProjection(size, streets, camera),
-    [size, streets, camera]
-  );
+  const projection = useMemo(() => mapProjection(size, camera), [size, camera]);
 
   function move(transform: typeof zoomIdentity) {
     if (host.current && behavior.current) {
@@ -159,7 +145,7 @@ export function SceneryMap({
       return;
     }
     const online = next === 'streets';
-    const [x, y] = project(mapProjection(size, online), online, selected.position);
+    const [x, y] = project(mapProjection(size), selected.position);
     const scale = online ? (tileSize * 2 ** 12) / size.width : 6;
     move(
       zoomIdentity
@@ -169,7 +155,7 @@ export function SceneryMap({
     );
   }
 
-  const markers = visibleMarkers(groups, selected, projection, streets, size);
+  const markers = visibleMarkers(groups, selected, projection, size);
   const active =
     markers.find(({group}) => group.records[0].id === hover)?.group ?? selected;
   const showCodes = codesFit(markers);
@@ -187,12 +173,13 @@ export function SceneryMap({
             OpenStreetMap
           </Button>
         </div>
-        <div {...stylex.props(styles.actions)}>
-          <Button onClick={() => move(zoomIdentity)}>World overview</Button>
-          <Button disabled={!selected} onClick={() => show(layer)}>
-            Focus airport
-          </Button>
-        </div>
+        <Button
+          disabled={!selected}
+          onClick={() => show(layer)}
+          {...stylex.props(styles.focus)}
+        >
+          Focus airport
+        </Button>
       </Controls>
       <div {...stylex.props(styles.frame)}>
         <div
@@ -237,12 +224,19 @@ export function SceneryMap({
             })}
           </svg>
         </div>
-        <div {...stylex.props(styles.zoom)}>
-          <Button onClick={() => zoomBy(1.5)} aria-label="Zoom in">
-            +
-          </Button>
+        <div role="group" aria-label="Map controls" {...stylex.props(styles.zoom)}>
           <Button onClick={() => zoomBy(1 / 1.5)} aria-label="Zoom out">
-            −
+            <span {...stylex.props(styles.sign)}>−</span>
+          </Button>
+          <Button onClick={() => zoomBy(1.5)} aria-label="Zoom in">
+            <span {...stylex.props(styles.sign)}>+</span>
+          </Button>
+          <Button
+            onClick={() => move(zoomIdentity)}
+            aria-label="Reset map"
+            {...stylex.props(styles.reset)}
+          >
+            Reset
           </Button>
         </div>
         <MapCredit streets={streets} />
@@ -357,10 +351,7 @@ const styles = stylex.create({
     color: colors.textMuted,
     fontSize: typography.small,
   },
-  actions: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
+  focus: {
     alignSelf: 'center',
   },
   layers: {
@@ -387,11 +378,18 @@ const styles = stylex.create({
     cursor: 'pointer',
     fontWeight: typography.bold,
   },
+  sign: {
+    fontSize: '20px',
+    lineHeight: 1,
+  },
+  reset: {
+    gridColumn: '1 / -1',
+  },
   zoom: {
-    display: 'flex',
-    flexDirection: 'column',
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, 40px)',
     position: 'absolute',
-    top: spacing.md,
+    bottom: spacing.md,
     left: spacing.md,
     borderRadius: radii.control,
     backgroundColor: colors.surface,
