@@ -1,7 +1,7 @@
 import {fileURLToPath} from 'node:url';
 
 import {connect} from '@tursodatabase/database';
-import {and, defineRelations, eq, isNull} from 'drizzle-orm';
+import {and, defineRelations, desc, eq, isNull} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/tursodatabase/database';
 import {migrate} from 'drizzle-orm/tursodatabase/migrator';
 import {Effect, Semaphore} from 'effect';
@@ -11,6 +11,9 @@ import {simulators} from '@flightsim-things/contract';
 import type {
   Addon,
   Airport,
+  Flight,
+  FlightDraft,
+  FlightStatus,
   SimulatorId,
   SimulatorInventory,
 } from '@flightsim-things/contract';
@@ -153,6 +156,36 @@ export function openDatabase(
 
     return {
       db,
+      getFlights: () =>
+        exclusive(
+          native('read flights', () =>
+            db.select().from(schema.flights).orderBy(desc(schema.flights.id))
+          )
+        ),
+      addFlight: draft =>
+        exclusive(
+          native('add flight', async () => {
+            const [flight] = await db
+              .insert(schema.flights)
+              .values({...draft, createdAt: new Date().toISOString()})
+              .returning();
+            return flight;
+          })
+        ),
+      setFlightStatus: (id, status) =>
+        exclusive(
+          native('set flight status', async () => {
+            const [flight] = await db
+              .update(schema.flights)
+              .set({status})
+              .where(eq(schema.flights.id, id))
+              .returning();
+            if (!flight) {
+              throw new Error('Flight not found.');
+            }
+            return flight;
+          })
+        ),
       getInventory: simulator => exclusive(getInventory(simulator)),
       getLibrary: () => exclusive(Effect.forEach(simulators, getInventory)),
       saveCommunityPath: (simulator, communityPath) =>
@@ -291,6 +324,9 @@ export function openDatabase(
 
 export interface AddonDatabase {
   readonly db: ReturnType<typeof createDatabase>;
+  getFlights(): Effect.Effect<Flight[], DatabaseError>;
+  addFlight(draft: FlightDraft): Effect.Effect<Flight, DatabaseError>;
+  setFlightStatus(id: number, status: FlightStatus): Effect.Effect<Flight, DatabaseError>;
   getInventory(simulator: SimulatorId): Effect.Effect<SimulatorInventory, DatabaseError>;
   getLibrary(): Effect.Effect<SimulatorInventory[], DatabaseError>;
   saveCommunityPath(
