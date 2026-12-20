@@ -5,6 +5,18 @@ import {join, resolve} from 'node:path';
 
 import {test, expect, _electron as electron, type Page} from '@playwright/test';
 
+function launchDesktop(directory: string) {
+  return electron.launch({
+    executablePath: createRequire(resolve('packages/electron/package.json'))('electron'),
+    args: [
+      resolve('packages/electron'),
+      ...(test.info().project.name === 'development' ? ['--dev'] : []),
+      `--user-data-dir=${directory}`,
+      ...(process.env.SMOKE_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
+    ],
+  });
+}
+
 async function expectInventoryCell(
   page: Page,
   name: string,
@@ -17,7 +29,6 @@ async function expectInventoryCell(
 
 test('desktop scans and persists simulator inventories through the isolated preload', async () => {
   test.setTimeout(60_000);
-  const testInfo = test.info();
   const directory = await mkdtemp(join(tmpdir(), 'flightsim-desktop-'));
   try {
     const community2020 = join(directory, 'Community 2020');
@@ -69,17 +80,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
     await mkdir(join(community2020, 'broken-addon'));
     await writeFile(join(community2020, 'broken-addon', 'manifest.json'), '{');
     const launch = async () => {
-      const launched = await electron.launch({
-        executablePath: createRequire(resolve('packages/electron/package.json'))(
-          'electron'
-        ),
-        args: [
-          resolve('packages/electron'),
-          ...(testInfo.project.name === 'development' ? ['--dev'] : []),
-          `--user-data-dir=${directory}`,
-          ...(process.env.SMOKE_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
-        ],
-      });
+      const launched = await launchDesktop(directory);
       await launched.evaluate(async ({safeStorage}) => {
         const {createCipheriv, createDecipheriv, randomBytes} =
           process.getBuiltinModule('node:crypto');
@@ -511,5 +512,105 @@ test('desktop scans and persists simulator inventories through the isolated prel
     }
   } finally {
     await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('pilots can review a SimBrief plan and track flights across restarts', async () => {
+  test.setTimeout(60_000);
+  const directory = test.info().outputPath('profile');
+  let app = await launchDesktop(directory);
+  try {
+    await app.evaluate(() => {
+      globalThis.fetch = async input => {
+        const url = new URL(String(input));
+        if (url.searchParams.get('username') !== 'test-pilot') {
+          return new Response(null, {status: 400});
+        }
+        return Response.json({
+          fetch: {status: 'Success'},
+          origin: {icao_code: 'CYYZ'},
+          destination: {icao_code: 'CYUL'},
+          aircraft: {icaocode: 'A320'},
+          atc: {callsign: 'ACA418'},
+          general: {
+            route: 'DEDKI Q907 DALIM',
+            initial_altitude: '31000',
+            route_distance: '284',
+          },
+          alternate: [{icao_code: 'CYOW'}],
+          times: {est_time_enroute: '00:57:00'},
+        });
+      };
+    });
+    const page = await app.firstWindow();
+    await page.getByRole('link', {name: 'Flights'}).click();
+    const pilot = page.getByLabel(/SimBrief Pilot ID/);
+    const importPlan = page.getByRole('button', {name: 'Import from SimBrief'});
+    const save = page.getByRole('button', {name: 'Save flight'});
+    const callSign = page.getByLabel('Call sign');
+    await callSign.fill('N123AB');
+    await pilot.fill('123456');
+    await importPlan.click();
+    await expect(page.getByRole('alert')).toHaveText(/^No plan found\./);
+    await expect(callSign).toHaveValue('N123AB');
+
+    await page.getByLabel('Departure').fill('ksea');
+    await page.getByLabel('Arrival').fill('kpdx');
+    await page.getByLabel('Aircraft type').fill('c172');
+    await save.click();
+    await expect(page.getByRole('combobox', {name: 'Status for N123AB'})).toContainText(
+      'Planned'
+    );
+    await pilot.fill('test-pilot');
+    await importPlan.click();
+    await expect(callSign).toHaveValue('ACA418');
+    await expect(page.getByLabel('Route')).toHaveValue('DEDKI Q907 DALIM');
+    await expect(page.getByRole('combobox')).toHaveCount(1);
+    const estimates = page.getByText(/Alternate CYOW.*284 NM.*57 min/);
+    await expect(estimates).toBeVisible();
+    await page.getByLabel('Arrival').fill('EGLL');
+    await expect(estimates).toHaveCount(0);
+    await importPlan.click();
+    await expect(page.getByLabel('Arrival')).toHaveValue('CYUL');
+    await callSign.fill('ACA42A');
+    await expect(estimates).toBeVisible();
+    await save.click();
+    const status = page.getByRole('combobox', {name: 'Status for ACA42A'});
+    await status.click();
+    await page.getByRole('option', {name: 'In flight'}).click();
+    await expect(status).toContainText('In flight');
+
+    await app.close();
+    app = await launchDesktop(directory);
+    const reopened = await app.firstWindow();
+    await reopened.getByRole('link', {name: 'Flights'}).click();
+    await expect(
+      reopened.getByRole('combobox', {name: 'Status for ACA42A'})
+    ).toContainText('In flight');
+    await expect(reopened.getByText('DEDKI Q907 DALIM')).toBeVisible();
+    expect(await reopened.evaluate(() => window.desktop!.getFlights())).toMatchObject([
+      {
+        departure: 'CYYZ',
+        arrival: 'CYUL',
+        aircraftType: 'A320',
+        callSign: 'ACA42A',
+        status: 'inFlight',
+        alternate: 'CYOW',
+        altitudeFt: 31000,
+        distanceNm: 284,
+        durationSec: 3420,
+      },
+      {
+        departure: 'KSEA',
+        arrival: 'KPDX',
+        aircraftType: 'C172',
+        callSign: 'N123AB',
+        status: 'planned',
+        route: '',
+        distanceNm: null,
+      },
+    ]);
+  } finally {
+    await app.close();
   }
 });

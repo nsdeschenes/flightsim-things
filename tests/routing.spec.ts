@@ -2,6 +2,7 @@ import {test, expect} from '@playwright/test';
 
 for (const route of [
   {path: '/', heading: 'Addons', link: 'Home'},
+  {path: '/flights', heading: 'Flights', link: 'Flights'},
   {path: '/scenery', heading: 'Scenery', link: 'Scenery'},
   {path: '/settings', heading: 'Settings', link: 'Settings'},
 ]) {

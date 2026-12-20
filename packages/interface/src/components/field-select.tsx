@@ -7,21 +7,26 @@ import {radii} from '../styles/radii.stylex';
 
 export function FieldSelect<Value extends string>({
   items,
+  label,
+  disabled,
   name,
   value,
   onValueChange,
   onBlur,
 }: {
   items: Record<string, string>;
+  label?: string;
+  disabled?: boolean;
   name: string;
   value: Value;
   onValueChange: (value: Value) => void;
-  onBlur: () => void;
+  onBlur?: () => void;
 }) {
   return (
     <Select.Root<Value>
       items={items}
       name={name}
+      disabled={disabled}
       value={value}
       onValueChange={next => {
         if (next !== null) {
@@ -30,6 +35,7 @@ export function FieldSelect<Value extends string>({
       }}
     >
       <Select.Trigger
+        aria-label={label}
         onBlur={onBlur}
         {...stylex.props(controlStyles.root, selectStyles.selectTrigger)}
       >

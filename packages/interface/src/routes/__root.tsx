@@ -52,6 +52,14 @@ function App() {
             <NavigationMenu.Item>
               <NavigationMenu.Link
                 {...stylex.props(styles.navigationLink)}
+                render={<Link to="/flights" />}
+              >
+                Flights
+              </NavigationMenu.Link>
+            </NavigationMenu.Item>
+            <NavigationMenu.Item>
+              <NavigationMenu.Link
+                {...stylex.props(styles.navigationLink)}
                 render={<Link to="/settings" />}
               >
                 Settings

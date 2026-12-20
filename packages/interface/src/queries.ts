@@ -1,4 +1,6 @@
 import type {
+  FlightDraft,
+  FlightStatus,
   OpenAiPreferences,
   SimulatorId,
   SimulatorInventory,
@@ -18,6 +20,11 @@ const library = queryOptions({
 });
 
 export const desktopQueries = {
+  flights: queryOptions({
+    queryKey: ['desktop', 'flights'],
+    queryFn: () => window.desktop!.getFlights(),
+    enabled: Boolean(window.desktop),
+  }),
   health: queryOptions({
     queryKey: ['desktop', 'health'],
     queryFn: () => window.desktop!.getRuntimeHealth(),
@@ -110,4 +117,29 @@ async function updateLibraryInventory(
     (current: SimulatorInventory[] | undefined) =>
       current?.map(item => (item.simulator === inventory.simulator ? inventory : item))
   );
+}
+
+export const importSimBriefOptions = mutationOptions({
+  mutationFn: (pilot: string) => window.desktop!.importSimBrief(pilot),
+  gcTime: 0,
+});
+
+async function refreshFlights(client: QueryClient) {
+  const {queryKey} = desktopQueries.flights;
+  await client.cancelQueries({queryKey});
+  await client.invalidateQueries({queryKey});
+}
+
+export function addFlightOptions(client: QueryClient) {
+  return mutationOptions({
+    mutationFn: (draft: FlightDraft) => window.desktop!.addFlight(draft),
+    onSuccess: () => refreshFlights(client),
+  });
+}
+
+export function setFlightStatusOptions(client: QueryClient, id: number) {
+  return mutationOptions({
+    mutationFn: (status: FlightStatus) => window.desktop!.setFlightStatus(id, status),
+    onSuccess: () => refreshFlights(client),
+  });
 }
