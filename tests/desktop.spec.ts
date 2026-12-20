@@ -534,12 +534,14 @@ test('flights link scanned simulator identifiers and accept unlisted airports', 
   const app = await launchDesktop(test.info().outputPath('profile'));
   try {
     const page = await app.firstWindow();
+    await expect(page.getByRole('link', {name: 'Open Settings'})).toBeVisible();
     const airports = await page.evaluate(async path => {
       await window.desktop!.saveCommunityPath('msfs2024', path);
       const {inventory} = await window.desktop!.scanAddons('msfs2024');
       return inventory.airports;
     }, community);
     expect(airports).toMatchObject([{icaoCode: '52F'}]);
+    await page.reload();
     await page.getByRole('link', {name: 'Flights'}).click();
     const departure = page.getByLabel('Departure');
     await departure.fill('Northwest');
