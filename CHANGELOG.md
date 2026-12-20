@@ -1,4 +1,33 @@
 # Changelog
+## 0.3.0
+
+### New Features ✨
+
+#### Interface
+
+- Bring Flight Desk to the add-on library by @nsdeschenes in [#30](https://github.com/nsdeschenes/flightsim-things/pull/30)
+- Show simulators after scanning their saved paths by @nsdeschenes in [#24](https://github.com/nsdeschenes/flightsim-things/pull/24)
+- Add aviation display fonts by @nsdeschenes in [#18](https://github.com/nsdeschenes/flightsim-things/pull/18)
+
+#### Other
+
+- (addons) Scan locally installed simulator packages by @nsdeschenes in [#20](https://github.com/nsdeschenes/flightsim-things/pull/20)
+- (dev) Add demo addon data by @nsdeschenes in [#19](https://github.com/nsdeschenes/flightsim-things/pull/19)
+- (flights) Track flights and import SimBrief plans by @nsdeschenes in [#28](https://github.com/nsdeschenes/flightsim-things/pull/28)
+- (scenery) Redesign the offline atlas and add OpenStreetMap by @nsdeschenes in [#29](https://github.com/nsdeschenes/flightsim-things/pull/29)
+- (settings) Configure an OpenAI key and reasoning effort for GPT-6 Luna by @nsdeschenes in [#27](https://github.com/nsdeschenes/flightsim-things/pull/27)
+
+### Bug Fixes 🐛
+
+- (interface) Preserve selected sidebar colors on hover by @nsdeschenes in [#23](https://github.com/nsdeschenes/flightsim-things/pull/23)
+
+### Internal Changes 🔧
+
+- (deps) Update workspace dependencies and enforce the 24-hour release age by @nsdeschenes in [#26](https://github.com/nsdeschenes/flightsim-things/pull/26)
+- (pullfrog) Add workflow for OpenCode reviews by @pullfrog in [#21](https://github.com/nsdeschenes/flightsim-things/pull/21)
+- (quality) Add React Doctor and Fallow checks by @nsdeschenes in [#25](https://github.com/nsdeschenes/flightsim-things/pull/25)
+- (release) Limit artifact uploads to release builds by @nsdeschenes in [#22](https://github.com/nsdeschenes/flightsim-things/pull/22)
+
 ## 0.2.0
 
 ### New Features ✨
