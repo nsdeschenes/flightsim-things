@@ -149,6 +149,10 @@ test('desktop scans and persists simulator inventories through the isolated prel
           'saveCommunityPath',
           'scanAddons',
           'enrichAirports',
+          'getFlights',
+          'addFlight',
+          'setFlightStatus',
+          'importSimBrief',
         ],
       });
       expect(

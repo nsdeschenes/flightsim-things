@@ -6,6 +6,11 @@ import {simulators} from './simulators.js';
 import type {SimulatorId} from './simulators.js';
 import {addons, airports, flights} from './tables.js';
 
+export const getFlightsChannel = 'flights:list';
+export const addFlightChannel = 'flights:add';
+export const setFlightStatusChannel = 'flights:set-status';
+export const importSimBriefChannel = 'flights:import-simbrief';
+
 export const runtimeHealthChannel = 'runtime:health';
 export const addonLibraryChannel = 'addons:library';
 export const saveCommunityPathChannel = 'addons:save-community-path';
@@ -118,4 +123,8 @@ export interface DesktopApi {
   saveCommunityPath(simulator: SimulatorId, path: string): Promise<SimulatorInventory>;
   scanAddons(simulator: SimulatorId): Promise<ScanResult>;
   enrichAirports(simulator: SimulatorId, apiKey?: string): Promise<EnrichmentResult>;
+  getFlights(): Promise<Flight[]>;
+  addFlight(draft: FlightDraft): Promise<Flight>;
+  setFlightStatus(id: number, status: FlightStatus): Promise<Flight>;
+  importSimBrief(pilot: string): Promise<FlightDraft>;
 }
