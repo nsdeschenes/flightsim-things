@@ -30,35 +30,22 @@ const typeItems = {
   Other: 'Other',
 } satisfies Record<AddonType | 'all', string>;
 
-function Library() {
-  const library = useQuery(desktopQueries.scannedLibrary);
-  const inventories = useMemo(
-    () => library.data?.map(prepareInventory) ?? [],
-    [library.data]
-  );
-  const form = useForm({defaultValues: {simulator: 'all', search: '', type: 'all'}});
-  const filters = useStore(form.store, state => state.values);
-  const [descending, setDescending] = useState(false);
-  const input = useRef<HTMLElement>(null);
-  useEffect(() => {
-    function focusSearch(event: KeyboardEvent) {
-      if (
-        event.key === '/' &&
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        event.target instanceof HTMLElement &&
-        !event.target.closest('input, textarea, [contenteditable], [role="dialog"]') &&
-        input.current
-      ) {
-        event.preventDefault();
-        input.current.focus();
-      }
-    }
-    window.addEventListener('keydown', focusSearch);
-    return () => window.removeEventListener('keydown', focusSearch);
-  }, []);
+function isSearchShortcut(event: KeyboardEvent) {
+  return event.key === '/' && !event.altKey && !event.ctrlKey && !event.metaKey;
+}
 
+function canStartSearch(target: EventTarget | null) {
+  return (
+    target instanceof HTMLElement &&
+    !target.closest('input, textarea, [contenteditable], [role="dialog"]')
+  );
+}
+
+function filterLibrary(
+  inventories: ReturnType<typeof prepareInventory>[],
+  filters: {simulator: string; search: string; type: string},
+  descending: boolean
+) {
   const simulators = {
     all: 'All simulators',
     ...Object.fromEntries(
@@ -82,49 +69,36 @@ function Library() {
   const count = groups.reduce((sum, group) => sum + group.rows.length, 0);
   const filtered = Boolean(search || filters.type !== 'all');
 
+  return {
+    simulators,
+    simulator,
+    groups: groups.filter(group => !filtered || group.rows.length > 0),
+    count,
+    noMatches: filtered && count === 0,
+    showLabels: groups.length > 1,
+  };
+}
+
+function LibraryNotice({
+  isError,
+  isLoading,
+  showSetup,
+  onRetry,
+}: {
+  isError: boolean;
+  isLoading: boolean;
+  showSetup: boolean;
+  onRetry: () => void;
+}) {
   return (
-    <form
-      noValidate
-      onSubmit={event => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-      {...stylex.props(styles.library)}
-    >
-      <div {...stylex.props(styles.header)}>
-        <h2 {...stylex.props(styles.heading)}>Library</h2>
-        {inventories.length > 1 && (
-          <form.Field name="simulator">
-            {field => (
-              <FormField field={field} label="Simulator" hideLabel>
-                <FieldSelect
-                  icon={<Monitor size={16} aria-hidden />}
-                  items={simulators}
-                  name={field.name}
-                  value={simulator}
-                  onValueChange={field.handleChange}
-                  onBlur={field.handleBlur}
-                />
-              </FormField>
-            )}
-          </form.Field>
-        )}
-        {inventories.length === 1 && (
-          <span {...stylex.props(styles.simulator)}>
-            <Monitor size={16} aria-hidden />
-            {simulatorLabel(inventories[0].simulator)}
-          </span>
-        )}
-      </div>
-      <FlightSummary />
-      {library.isError && (
+    <>
+      {isError && (
         <div role="alert" {...stylex.props(feedbackStyles.alert)}>
-          Could not load the add-on library.{' '}
-          <Button onClick={() => void library.refetch()}>Retry</Button>
+          Could not load the add-on library. <Button onClick={onRetry}>Retry</Button>
         </div>
       )}
-      {library.isLoading && <p>Loading add-ons…</p>}
-      {library.isSuccess && inventories.length === 0 && (
+      {isLoading && <p>Loading add-ons…</p>}
+      {showSetup && (
         <div {...stylex.props(styles.empty)}>
           <FolderOpen size={28} aria-hidden />
           <Heading as="h3">Set up your library</Heading>
@@ -136,6 +110,83 @@ function Library() {
           </Link>
         </div>
       )}
+    </>
+  );
+}
+
+function Library() {
+  const library = useQuery(desktopQueries.scannedLibrary);
+  const inventories = useMemo(
+    () => library.data?.map(prepareInventory) ?? [],
+    [library.data]
+  );
+  const form = useForm({defaultValues: {simulator: 'all', search: '', type: 'all'}});
+  const filters = useStore(form.store, state => state.values);
+  const [descending, setDescending] = useState(false);
+  const input = useRef<HTMLElement>(null);
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (isSearchShortcut(event) && canStartSearch(event.target) && input.current) {
+        event.preventDefault();
+        input.current.focus();
+      }
+    }
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
+  }, []);
+
+  const {simulators, simulator, groups, count, noMatches, showLabels} = filterLibrary(
+    inventories,
+    filters,
+    descending
+  );
+
+  return (
+    <form
+      noValidate
+      onSubmit={event => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+      {...stylex.props(styles.library)}
+    >
+      <div {...stylex.props(styles.header)}>
+        <h2 {...stylex.props(styles.heading)}>Library</h2>
+        <form.Field name="simulator">
+          {field => {
+            if (!inventories.length) {
+              return null;
+            }
+            if (inventories.length === 1) {
+              return (
+                <span {...stylex.props(styles.simulator)}>
+                  <Monitor size={16} aria-hidden />
+                  {simulatorLabel(inventories[0].simulator)}
+                </span>
+              );
+            }
+            return (
+              <FormField field={field} label="Simulator" hideLabel>
+                <FieldSelect
+                  icon={<Monitor size={16} aria-hidden />}
+                  items={simulators}
+                  name={field.name}
+                  value={simulator}
+                  onValueChange={field.handleChange}
+                  onBlur={field.handleBlur}
+                />
+              </FormField>
+            );
+          }}
+        </form.Field>
+      </div>
+      <FlightSummary />
+      <LibraryNotice
+        isError={library.isError}
+        isLoading={library.isLoading}
+        showSetup={library.isSuccess && inventories.length === 0}
+        onRetry={() => void library.refetch()}
+      />
       {inventories.length > 0 && (
         <div>
           <div {...stylex.props(styles.toolbar)}>
@@ -187,7 +238,7 @@ function Library() {
               )}
             </form.Field>
           </div>
-          {filtered && count === 0 && (
+          {noMatches && (
             <div {...stylex.props(styles.empty)}>
               No matching add-ons.
               <Button
@@ -203,18 +254,13 @@ function Library() {
           )}
           {groups.map(group => {
             const label = simulatorLabel(group.simulator);
-            if (filtered && !group.rows.length) {
-              return null;
-            }
             return (
               <section
                 key={group.simulator}
                 aria-label={label}
                 {...stylex.props(styles.group)}
               >
-                {groups.length > 1 && (
-                  <h4 {...stylex.props(styles.groupLabel)}>{label}</h4>
-                )}
+                {showLabels && <h4 {...stylex.props(styles.groupLabel)}>{label}</h4>}
                 {group.rows.length ? (
                   <InventoryTable
                     label={label}

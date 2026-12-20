@@ -75,20 +75,17 @@ export type LibraryRow = {
   search: string;
 };
 
+const contentTypes = new Map<string, AddonType>([
+  ['AIRCRAFT', 'Aircraft'],
+  ['LIVERY', 'Livery'],
+  ['SCENERY', 'Scenery'],
+]);
+
 function category(addon: Addon, airports: Airport[]): AddonType {
   if (airports.length) {
     return 'Airport';
   }
-  switch (addon.contentType?.toUpperCase()) {
-    case 'AIRCRAFT':
-      return 'Aircraft';
-    case 'LIVERY':
-      return 'Livery';
-    case 'SCENERY':
-      return 'Scenery';
-    default:
-      return 'Other';
-  }
+  return contentTypes.get(addon.contentType?.toUpperCase() ?? '') ?? 'Other';
 }
 
 export function prepareInventory(inventory: SimulatorInventory) {

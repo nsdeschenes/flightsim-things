@@ -121,8 +121,12 @@ function AddonRow({row}: {row: LibraryRow}) {
   );
 }
 
+function typeLabel({type, addon}: LibraryRow) {
+  return type === 'Other' ? addon.contentType || 'Unknown' : type;
+}
+
 function AddonDetails({row, label}: {row: LibraryRow; label: string}) {
-  const {addon, airports, type} = row;
+  const {addon, airports} = row;
   return (
     <Dialog.Portal>
       <Dialog.Backdrop {...stylex.props(styles.backdrop)} />
@@ -137,7 +141,7 @@ function AddonDetails({row, label}: {row: LibraryRow; label: string}) {
           <dt>Simulator</dt>
           <dd>{label}</dd>
           <dt>Type</dt>
-          <dd>{type === 'Other' ? addon.contentType || 'Unknown' : type}</dd>
+          <dd>{typeLabel(row)}</dd>
           <dt>Creator</dt>
           <dd>{addon.creator || 'Unknown'}</dd>
           <dt>Version</dt>

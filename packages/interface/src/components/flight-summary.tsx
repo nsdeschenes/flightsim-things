@@ -1,4 +1,4 @@
-import type {FlightStatus} from '@flightsim-things/contract';
+import type {Flight, FlightStatus} from '@flightsim-things/contract';
 import * as stylex from '@stylexjs/stylex';
 import {useQuery} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
@@ -19,8 +19,17 @@ const labels = {
   completed: 'Last flight',
 } satisfies Record<FlightStatus, string>;
 
+function summaryFlight(flights: Flight[]) {
+  return (
+    flights.find(entry => entry.status === 'inFlight') ??
+    flights.find(entry => entry.status === 'planned') ??
+    flights[0] ??
+    null
+  );
+}
+
 export function FlightSummary() {
-  const log = useQuery(desktopQueries.flights);
+  const log = useQuery({...desktopQueries.flights, select: summaryFlight});
   if (!window.desktop) {
     return null;
   }
@@ -34,47 +43,14 @@ export function FlightSummary() {
   if (log.isPending) {
     return <p>Loading flights…</p>;
   }
-  const flight =
-    log.data.find(entry => entry.status === 'inFlight') ??
-    log.data.find(entry => entry.status === 'planned') ??
-    log.data[0];
+  return <FlightCard flight={log.data} />;
+}
+
+function FlightCard({flight}: {flight: Flight | null}) {
   return (
     <section aria-label="Flight summary" {...stylex.props(styles.summary)}>
       {flight ? (
-        <>
-          <div {...stylex.props(styles.trip)}>
-            <h3 {...stylex.props(styles.label)}>{labels[flight.status]}</h3>
-            <div
-              role="group"
-              aria-label={`${flight.departure} to ${flight.arrival}`}
-              {...stylex.props(styles.route)}
-            >
-              {flight.departure}
-              <span {...stylex.props(styles.airway)}>
-                <Plane aria-hidden size={21} {...stylex.props(styles.plane)} />
-              </span>
-              {flight.arrival}
-            </div>
-          </div>
-          <dl {...stylex.props(styles.details)}>
-            <div>
-              <dt>Call sign</dt>
-              <dd {...stylex.props(styles.value)}>{flight.callSign}</dd>
-            </div>
-            <div>
-              <dt>Aircraft</dt>
-              <dd {...stylex.props(styles.value)}>{flight.aircraftType}</dd>
-            </div>
-            {flight.durationSec !== null && (
-              <div>
-                <dt>Est. duration</dt>
-                <dd {...stylex.props(styles.value)}>
-                  {flightDuration(flight.durationSec)}
-                </dd>
-              </div>
-            )}
-          </dl>
-        </>
+        <FlightDetails flight={flight} />
       ) : (
         <div>
           <h3 {...stylex.props(styles.label)}>
@@ -92,6 +68,43 @@ export function FlightSummary() {
         <ArrowRight aria-hidden size={16} />
       </Link>
     </section>
+  );
+}
+
+function FlightDetails({flight}: {flight: Flight}) {
+  return (
+    <>
+      <div {...stylex.props(styles.trip)}>
+        <h3 {...stylex.props(styles.label)}>{labels[flight.status]}</h3>
+        <div
+          role="group"
+          aria-label={`${flight.departure} to ${flight.arrival}`}
+          {...stylex.props(styles.route)}
+        >
+          {flight.departure}
+          <span {...stylex.props(styles.airway)}>
+            <Plane aria-hidden size={21} {...stylex.props(styles.plane)} />
+          </span>
+          {flight.arrival}
+        </div>
+      </div>
+      <dl {...stylex.props(styles.details)}>
+        <div>
+          <dt>Call sign</dt>
+          <dd {...stylex.props(styles.value)}>{flight.callSign}</dd>
+        </div>
+        <div>
+          <dt>Aircraft</dt>
+          <dd {...stylex.props(styles.value)}>{flight.aircraftType}</dd>
+        </div>
+        {flight.durationSec !== null && (
+          <div>
+            <dt>Est. duration</dt>
+            <dd {...stylex.props(styles.value)}>{flightDuration(flight.durationSec)}</dd>
+          </div>
+        )}
+      </dl>
+    </>
   );
 }
 
