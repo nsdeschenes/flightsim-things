@@ -7,6 +7,7 @@ import {DOMParser, onWarningStopParsing} from '@xmldom/xmldom';
 import type {Document, Element} from '@xmldom/xmldom';
 
 import type {Addon, Airport} from '@flightsim-things/contract';
+import {normalizeAirportCode} from '@flightsim-things/contract/flights';
 
 import {fileSystem, ValidationError, validate} from './errors.js';
 
@@ -113,12 +114,11 @@ function parseXml(bytes: Buffer, path: string): Document {
 }
 
 function xmlAirport(addon: Addon, key: string, element: Element): Airport {
-  const ident = element.getAttribute('ident')?.trim();
+  const code = normalizeAirportCode(element.getAttribute('ident'));
   const iata = element.getAttribute('iata')?.trim() || null;
-  if (!ident || !/^[a-z\d]{3,8}$/i.test(ident) || (iata && !/^[a-z]{3}$/i.test(iata))) {
+  if (!code || (iata && !/^[a-z]{3}$/i.test(iata))) {
     throw new Error(`Airport in ${key} requires valid airport codes.`);
   }
-  const code = ident.toUpperCase();
   return observation(
     addon,
     `${key}#airport:${code}`,

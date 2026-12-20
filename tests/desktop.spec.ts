@@ -515,6 +515,49 @@ test('desktop scans and persists simulator inventories through the isolated prel
   }
 });
 
+test('flights link scanned simulator identifiers and accept unlisted airports', async () => {
+  const community = test.info().outputPath('Community');
+  const addon = join(community, 'sample-airport');
+  await mkdir(addon, {recursive: true});
+  await writeFile(
+    join(addon, 'manifest.json'),
+    JSON.stringify({title: 'Northwest Regional', content_type: 'SCENERY'})
+  );
+  await writeFile(
+    join(addon, 'layout.json'),
+    JSON.stringify({content: [{path: 'airport.xml'}]})
+  );
+  await writeFile(
+    join(addon, 'airport.xml'),
+    '<FSData><Airport ident="52F" name="Northwest Regional" /></FSData>'
+  );
+  const app = await launchDesktop(test.info().outputPath('profile'));
+  try {
+    const page = await app.firstWindow();
+    const airports = await page.evaluate(async path => {
+      await window.desktop!.saveCommunityPath('msfs2024', path);
+      const {inventory} = await window.desktop!.scanAddons('msfs2024');
+      return inventory.airports;
+    }, community);
+    expect(airports).toMatchObject([{icaoCode: '52F'}]);
+    await page.getByRole('link', {name: 'Flights'}).click();
+    const departure = page.getByLabel('Departure');
+    await departure.fill('Northwest');
+    await page.getByRole('option', {name: /52F.*Northwest Regional/}).click();
+    await expect(departure).toHaveValue('52F');
+    await page.getByLabel('Arrival').fill('custom01');
+    await page.getByLabel('Aircraft type').fill('C172');
+    await page.getByLabel('Call sign').fill('N52F');
+    await page.getByRole('button', {name: 'Save flight'}).click();
+    const log = page.getByRole('region', {name: 'Flight log'});
+    await expect(log.getByRole('heading', {name: '52F → CUSTOM01'})).toBeVisible();
+    await log.getByRole('link', {name: '52F'}).click();
+    await expect(page.getByRole('cell', {name: '52F', exact: true})).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
 test('pilots can review a SimBrief plan and track flights across restarts', async () => {
   test.setTimeout(60_000);
   const directory = test.info().outputPath('profile');
@@ -580,7 +623,7 @@ test('pilots can review a SimBrief plan and track flights across restarts', asyn
     await departure.fill('Seattle');
     await page.getByRole('option', {name: /KSEA.*Seattle/}).click();
     await expect(departure).toHaveValue('KSEA');
-    await page.getByLabel('Arrival').fill('Tokyo');
+    await page.getByLabel('Arrival').fill('hnd');
     await page.getByRole('option', {name: /RJTT.*Haneda/}).click();
     await expect(page.getByLabel('Arrival')).toHaveValue('RJTT');
     await pilot.fill('test-pilot');
@@ -590,6 +633,11 @@ test('pilots can review a SimBrief plan and track flights across restarts', asyn
     await expect(log.getByRole('combobox')).toHaveCount(1);
     await expect(page.getByText(/Montreal Trudeau/)).toBeVisible();
     const estimates = page.getByText(/Alternate CYOW.*284 NM.*57 min/);
+    await expect(estimates).toBeVisible();
+    await page.getByLabel('Arrival').click();
+    await page.getByRole('option', {name: /CYUL.*Montreal/}).click();
+    await expect(estimates).toBeVisible();
+    await page.getByLabel('Route').fill(' dedki q907 dalim ');
     await expect(estimates).toBeVisible();
     await page.getByLabel('Arrival').fill('EGLL');
     await expect(estimates).toHaveCount(0);

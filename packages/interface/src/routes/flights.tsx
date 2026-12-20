@@ -2,6 +2,7 @@ import type {Flight, FlightDraft, FlightStatus} from '@flightsim-things/contract
 import {
   flightFieldError,
   flightFields,
+  normalizeFlightField,
   pilotError,
 } from '@flightsim-things/contract/flights';
 import * as stylex from '@stylexjs/stylex';
@@ -167,8 +168,12 @@ function NewFlight({airports}: {airports: FlightAirports}) {
                       value={field.state.value}
                       onBlur={field.handleBlur}
                       onValueChange={value => {
+                        const previous = field.state.value;
                         field.handleChange(value);
-                        if (name !== 'callSign') {
+                        if (
+                          name !== 'callSign' &&
+                          normalizeFlightField(previous) !== normalizeFlightField(value)
+                        ) {
                           clearEstimates();
                         }
                         save.reset();

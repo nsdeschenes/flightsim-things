@@ -23,6 +23,13 @@ function airportLabel(matches: Airport[]) {
   return [name, ...simulators].join(' · ');
 }
 
+function matchesAirportAlias(airport: Airport, query: string) {
+  return (
+    airport.iataCode?.toUpperCase().includes(query) ||
+    airport.name?.toUpperCase().includes(query)
+  );
+}
+
 export function flightAirports(scans: SimulatorInventory[]) {
   const airports = scans.flatMap(scan => scan.airports);
   const groups = Map.groupBy(airports, airport => normalizeAirportCode(airport.icaoCode));
@@ -40,7 +47,7 @@ export function flightAirports(scans: SimulatorInventory[]) {
         .filter(
           code =>
             code.includes(query) ||
-            groups.get(code)?.some(airport => airport.name?.toUpperCase().includes(query))
+            groups.get(code)?.some(airport => matchesAirportAlias(airport, query))
         )
         .slice(0, 12);
     },

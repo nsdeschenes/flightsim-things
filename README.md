@@ -26,8 +26,9 @@ Opening Vite in a browser displays a message to open the desktop app.
 Open **Flights**. Enter the departure and arrival airport codes, aircraft type, and
 call sign. You can add a route or leave it blank.
 
-Type an airport name or code to search your scanned scenery. You can always
-enter a four-character airport code, even if you have no scenery installed.
+Search scanned scenery by airport name, simulator code, or IATA code.
+Selecting a result fills in the simulator code. You can also enter a code
+with 3 to 8 letters or digits, even if you have no scenery installed.
 In the flight log, select a linked code to see all matching installations.
 These links follow your latest scans, including for flights you saved earlier.
 

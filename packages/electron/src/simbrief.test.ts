@@ -121,10 +121,17 @@ test('normalizes manual flights and rejects invalid or privileged IPC fields', (
   expect(
     parseFlightDraft({...draft, callSign: ' asa012 ', route: 'dct olm dct'})
   ).toEqual(draft);
+  expect(parseFlightDraft({...draft, departure: ' 52f ', arrival: 'custom01'})).toEqual({
+    ...draft,
+    departure: '52F',
+    arrival: 'CUSTOM01',
+  });
   for (const invalid of [
     {id: 4},
     {status: 'inFlight'},
     {arrival: 'KO'},
+    {departure: 'CUSTOM001'},
+    {arrival: '5-F'},
     {distanceNm: -5},
     {altitudeFt: 2.5},
     {aircraftType: ''},
