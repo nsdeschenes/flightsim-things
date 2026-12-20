@@ -61,8 +61,13 @@ export function installations(library: SimulatorInventory[]): Installation[] {
     .toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
+export type LocationGroup = {
+  position: Position;
+  records: Extract<Installation, {kind: 'airport'}>[];
+};
+
 export function locationGroups(records: Installation[]) {
-  const groups = new Map<string, {position: Position; records: Installation[]}>();
+  const groups = new Map<string, LocationGroup>();
   for (const record of records) {
     if (!record.position) {
       continue;

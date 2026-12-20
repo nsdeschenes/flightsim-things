@@ -60,6 +60,17 @@ The library can include bundled Official packages. It covers local package folde
 and uses Community scenery metadata for airport discovery. Scenery can appear in
 the library without an airport point.
 
+### Explore installed airports
+
+Open **Scenery** to see airports with coordinates on the offline atlas.
+Select a marker or an installation, then choose **Focus airport** to center it.
+If several installations share a marker, you can choose one in **Installation details**.
+
+Select **OpenStreetMap** for street and runway detail. This sends requests for
+the visible area to OpenStreetMap. The tile coordinates reveal which area you
+view. Your inventory and search text stay on your device. Select **OpenStreetMap**
+again to return to the offline atlas.
+
 ### Scan a sample Community folder
 
 The repository includes sample aircraft, liveries, scenery, and airports in

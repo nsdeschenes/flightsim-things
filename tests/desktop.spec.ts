@@ -340,7 +340,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(map.locator('svg').first()).toBeVisible();
       await expect(
         page.getByText(
-          '4 installations · 1 mapped · 3 without coordinates · 1 map locations',
+          '4 installations · 1 mapped · 3 without coordinates · 1 map location',
           {exact: true}
         )
       ).toBeVisible();
@@ -353,6 +353,33 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(map).toHaveAttribute('data-camera', '0,0,1');
       await page.getByRole('button', {name: 'Focus airport'}).click();
       await expect(map).toHaveAttribute('data-camera', /,6$/);
+      await test.step('Load an airport tile and open only approved credits', async () => {
+        await page.route('https://tile.openstreetmap.org/**', route =>
+          route.fulfill({
+            contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>',
+          })
+        );
+        const tile = page.waitForRequest(
+          'https://tile.openstreetmap.org/12/1217/1473.png'
+        );
+        await page.getByRole('button', {name: 'OpenStreetMap'}).click();
+        expect((await tile).headers()['user-agent']).toContain('FlightsimThings/');
+        await app.evaluate(({shell}) => {
+          const links: string[] = [];
+          shell.openExternal = async url => {
+            links.push(url);
+          };
+          Object.assign(globalThis, {links});
+        });
+        await page.getByRole('link', {name: /OpenStreetMap/}).click();
+        await page.evaluate(() =>
+          window.open('https://www.openstreetmap.org/copyright?redirect=other')
+        );
+        expect(await app.evaluate(() => Reflect.get(globalThis, 'links'))).toEqual([
+          'https://www.openstreetmap.org/copyright',
+        ]);
+      });
       await page.getByRole('link', {name: 'Settings', exact: true}).click();
       await msfs2020.getByRole('button', {name: 'Scan addons'}).click();
       await expect(msfs2020.getByText('Scan complete.', {exact: false})).toBeVisible();
