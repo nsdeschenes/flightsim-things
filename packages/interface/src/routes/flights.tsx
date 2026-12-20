@@ -13,13 +13,16 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 import {createFileRoute} from '@tanstack/react-router';
+import {useMemo} from 'react';
 import {Button} from '../components/button';
 import {Controls} from '../components/controls';
 import {FieldControl} from '../components/field-control';
 import {FieldSelect} from '../components/field-select';
+import {FlightAirport, FlightInput} from '../components/flight-airport';
 import {FormField} from '../components/form-field';
 import {Heading} from '../components/heading';
 import {Section} from '../components/section';
+import {flightAirports, type FlightAirports} from '../library';
 import {
   addFlightOptions,
   desktopQueries,
@@ -61,19 +64,21 @@ const statusLabels = {
 } satisfies Record<FlightStatus, string>;
 
 function Flights() {
+  const library = useQuery(desktopQueries.scannedLibrary);
+  const airports = useMemo(() => flightAirports(library.data ?? []), [library.data]);
   return (
     <>
       <Heading>Flights</Heading>
-      <NewFlight />
+      <NewFlight airports={airports} />
       <Section aria-label="Flight log">
         <Heading as="h3">Flight log</Heading>
-        {window.desktop && <FlightLog />}
+        {window.desktop && <FlightLog airports={airports} />}
       </Section>
     </>
   );
 }
 
-function FlightLog() {
+function FlightLog({airports}: {airports: FlightAirports}) {
   const log = useQuery(desktopQueries.flights);
   if (log.isError) {
     return (
@@ -88,10 +93,12 @@ function FlightLog() {
   if (!log.data.length) {
     return <p>No flights saved yet.</p>;
   }
-  return log.data.map(flight => <LogEntry key={flight.id} flight={flight} />);
+  return log.data.map(flight => (
+    <LogEntry key={flight.id} flight={flight} airports={airports} />
+  ));
 }
 
-function NewFlight() {
+function NewFlight({airports}: {airports: FlightAirports}) {
   const client = useQueryClient();
   const save = useMutation(addFlightOptions(client));
   const lookup = useMutation(importSimBriefOptions);
@@ -152,7 +159,8 @@ function NewFlight() {
                   {...stylex.props(controlStyles.field, name === 'route' && styles.route)}
                 >
                   <div {...stylex.props(styles.input)}>
-                    <FieldControl
+                    <FlightInput
+                      airports={airports}
                       id={name}
                       placeholder={fields[name].placeholder}
                       disabled={disabled}
@@ -319,14 +327,15 @@ function PlanDetails({flight}: {flight: FlightDraft}) {
   );
 }
 
-function LogEntry({flight}: {flight: Flight}) {
+function LogEntry({flight, airports}: {flight: Flight; airports: FlightAirports}) {
   const client = useQueryClient();
   const update = useMutation(setFlightStatusOptions(client, flight.id));
   return (
     <article {...stylex.props(styles.entry)}>
       <div {...stylex.props(styles.summary)}>
         <h4 {...stylex.props(styles.airports)}>
-          {flight.departure} → {flight.arrival}
+          <FlightAirport code={flight.departure} airports={airports} /> →{' '}
+          <FlightAirport code={flight.arrival} airports={airports} />
         </h4>
         <span>
           {flight.callSign} · {flight.aircraftType}
@@ -379,7 +388,7 @@ const styles = stylex.create({
     gap: spacing.md,
   },
   route: {gridColumn: '1 / -1'},
-  input: {display: 'flex'},
+  input: {display: 'flex', flexWrap: 'wrap'},
   entry: {
     display: 'grid',
     gridTemplateColumns: {

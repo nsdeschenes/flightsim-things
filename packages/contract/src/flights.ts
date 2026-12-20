@@ -6,12 +6,17 @@ export const flightFields = [
   'route',
 ] as const;
 
+export function normalizeAirportCode(value: unknown) {
+  const code = typeof value === 'string' ? value.trim() : '';
+  return /^[a-z0-9]{4}$/i.test(code) ? code.toUpperCase() : undefined;
+}
+
 export function flightFieldError(field: (typeof flightFields)[number], value: string) {
   const text = value.trim();
   switch (field) {
     case 'departure':
     case 'arrival':
-      return /^[a-z0-9]{4}$/i.test(text)
+      return normalizeAirportCode(text)
         ? undefined
         : 'Enter a four-character airport code.';
     case 'aircraftType':

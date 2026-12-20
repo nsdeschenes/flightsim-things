@@ -561,11 +561,34 @@ test('pilots can review a SimBrief plan and track flights across restarts', asyn
     await expect(page.getByRole('combobox', {name: 'Status for N123AB'})).toContainText(
       'Planned'
     );
+    const log = page.getByRole('region', {name: 'Flight log'});
+    await expect(log.getByText('KSEA → KPDX')).toBeVisible();
+    await expect(log.getByRole('link')).toHaveCount(0);
+    for (const simulator of ['msfs2020', 'msfs2024'] as const) {
+      await page.evaluate(
+        async ({simulator, path}) => {
+          await window.desktop!.saveCommunityPath(simulator, path);
+          await window.desktop!.scanAddons(simulator);
+        },
+        {simulator, path: resolve('fixtures/community', simulator)}
+      );
+    }
+    await page.reload();
+    await expect(log.getByRole('link', {name: 'KSEA'})).toBeVisible();
+    await expect(log.getByRole('link', {name: 'KPDX'})).toHaveCount(0);
+    const departure = page.getByLabel('Departure');
+    await departure.fill('Seattle');
+    await page.getByRole('option', {name: /KSEA.*Seattle/}).click();
+    await expect(departure).toHaveValue('KSEA');
+    await page.getByLabel('Arrival').fill('Tokyo');
+    await page.getByRole('option', {name: /RJTT.*Haneda/}).click();
+    await expect(page.getByLabel('Arrival')).toHaveValue('RJTT');
     await pilot.fill('test-pilot');
     await importPlan.click();
     await expect(callSign).toHaveValue('ACA418');
     await expect(page.getByLabel('Route')).toHaveValue('DEDKI Q907 DALIM');
-    await expect(page.getByRole('combobox')).toHaveCount(1);
+    await expect(log.getByRole('combobox')).toHaveCount(1);
+    await expect(page.getByText(/Montreal Trudeau/)).toBeVisible();
     const estimates = page.getByText(/Alternate CYOW.*284 NM.*57 min/);
     await expect(estimates).toBeVisible();
     await page.getByLabel('Arrival').fill('EGLL');
@@ -610,6 +633,22 @@ test('pilots can review a SimBrief plan and track flights across restarts', asyn
         distanceNm: null,
       },
     ]);
+    const savedLog = reopened.getByRole('region', {name: 'Flight log'});
+    await expect(savedLog.getByRole('link', {name: 'CYUL'})).toBeVisible();
+    await expect(savedLog.getByRole('link', {name: 'CYYZ'})).toHaveCount(0);
+    await savedLog.getByRole('link', {name: 'KSEA'}).click();
+    await expect(reopened.getByRole('cell', {name: 'KSEA', exact: true})).toHaveCount(2);
+    await expect(reopened.getByRole('cell', {name: 'CYUL', exact: true})).toHaveCount(0);
+    await reopened.getByRole('button', {name: 'Clear filters'}).click();
+    await expect(reopened.getByRole('cell', {name: 'CYUL', exact: true})).toBeVisible();
+    await reopened.evaluate(() =>
+      window.desktop!.saveCommunityPath('msfs2024', '/changed')
+    );
+    await reopened.reload();
+    await reopened.getByRole('link', {name: 'Flights'}).click();
+    await expect(savedLog.getByRole('link', {name: 'KSEA'})).toBeVisible();
+    await expect(savedLog.getByRole('link', {name: 'CYUL'})).toHaveCount(0);
+    await expect(savedLog.getByText('CYYZ → CYUL')).toBeVisible();
   } finally {
     await app.close();
   }

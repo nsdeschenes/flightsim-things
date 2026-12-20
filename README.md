@@ -26,6 +26,11 @@ Opening Vite in a browser displays a message to open the desktop app.
 Open **Flights**. Enter the departure and arrival airport codes, aircraft type, and
 call sign. You can add a route or leave it blank.
 
+Type an airport name or code to search your scanned scenery. You can always
+enter a four-character airport code, even if you have no scenery installed.
+In the flight log, select a linked code to see all matching installations.
+These links follow your latest scans, including for flights you saved earlier.
+
 To fill the form from SimBrief, enter your Pilot ID or username and select
 **Import from SimBrief**. The app requests your
 [latest flight plan](https://forum.navigraph.com/t/fetching-a-users-latest-ofp-data/5297)

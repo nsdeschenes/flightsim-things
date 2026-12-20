@@ -1,3 +1,4 @@
+import {normalizeAirportCode} from '@flightsim-things/contract/flights';
 import type {Airport, SimulatorId} from '@flightsim-things/contract';
 import {feedbackStyles} from '../../styles/feedback';
 import {FormField} from '../form-field';
@@ -11,7 +12,7 @@ import {typography} from '../../styles/typography.stylex';
 
 import {useForm, useStore} from '@tanstack/react-form';
 import {useQuery} from '@tanstack/react-query';
-import {Link} from '@tanstack/react-router';
+import {Link, useNavigate} from '@tanstack/react-router';
 import {Fragment, useEffect, useMemo, useState} from 'react';
 import {desktopQueries} from '../../queries';
 import {Button} from '../button';
@@ -37,9 +38,19 @@ const locationItems = {
   missing: 'Without coordinates',
 };
 
-export function SceneryLibrary() {
+export function SceneryLibrary({airport}: {airport?: string}) {
+  const navigate = useNavigate();
   const query = useQuery(desktopQueries.scannedLibrary);
-  const records = useMemo(() => installations(query.data ?? []), [query.data]);
+  const records = useMemo(() => {
+    const all = installations(query.data ?? []);
+    return airport
+      ? all.filter(
+          record =>
+            record.kind === 'airport' &&
+            normalizeAirportCode(record.airport.icaoCode) === airport
+        )
+      : all;
+  }, [query.data, airport]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const form = useForm({defaultValues: {search: '', simulator: 'all', location: 'all'}});
   const simulator = useStore(form.store, state => state.values.simulator);
@@ -68,7 +79,7 @@ export function SceneryLibrary() {
 
   return (
     <>
-      <Heading>Scenery</Heading>
+      <Heading>Scenery{airport && ` · ${airport}`}</Heading>
       <LibraryStatus
         pending={query.isPending}
         failed={query.isError}
@@ -118,7 +129,16 @@ export function SceneryLibrary() {
               )}
             </form.Field>
           ))}
-          <Button onClick={() => form.reset()}>Clear filters</Button>
+          <Button
+            onClick={() => {
+              form.reset();
+              if (airport) {
+                void navigate({to: '/scenery', search: {}});
+              }
+            }}
+          >
+            Clear filters
+          </Button>
         </Controls>
       </form>
       <form.Subscribe selector={state => state.values}>
