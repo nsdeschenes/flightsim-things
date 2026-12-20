@@ -10,6 +10,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./flights": {
+      "types": "./dist/flights.d.ts",
+      "import": "./dist/flights.js"
+    },
     "./openai": {
       "types": "./dist/openai.d.ts",
       "import": "./dist/openai.js"

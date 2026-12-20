@@ -9,6 +9,10 @@ import type {IpcMainInvokeEvent} from 'electron';
 
 import {
   addonLibraryChannel,
+  getFlightsChannel,
+  addFlightChannel,
+  setFlightStatusChannel,
+  importSimBriefChannel,
   enrichAirportsChannel,
   openAipKeyStatusChannel,
   saveOpenAipKeyChannel,
@@ -30,6 +34,8 @@ import {createApiKeyStore, parseApiKey, type KeyEncryption} from './api-key.js';
 import {seedDemoLibrary} from './demo.js';
 import {createOpenAi} from './openai.js';
 import {validate} from './errors.js';
+import {parseFlightDraft, parseStatusChange} from './flights.js';
+import {importSimBrief} from './simbrief.js';
 
 const development = process.argv.includes('--dev');
 const demo = development && process.argv.includes('--demo') && !app.isPackaged;
@@ -103,6 +109,28 @@ const application = Effect.scoped(
             Effect.as({status: 'ready', database: 'connected'} satisfies RuntimeHealth)
           )
       );
+    });
+    ipcMain.handle(getFlightsChannel, event => {
+      assertTrustedSender(event);
+      return run(database.getFlights());
+    });
+    ipcMain.handle(addFlightChannel, (event, draft: unknown) => {
+      assertTrustedSender(event);
+      return run(
+        validate(() => parseFlightDraft(draft)).pipe(Effect.flatMap(database.addFlight))
+      );
+    });
+    ipcMain.handle(setFlightStatusChannel, (event, id: unknown, status: unknown) => {
+      assertTrustedSender(event);
+      return run(
+        validate(() => parseStatusChange({id, status})).pipe(
+          Effect.flatMap(change => database.setFlightStatus(change.id, change.status))
+        )
+      );
+    });
+    ipcMain.handle(importSimBriefChannel, (event, pilot: unknown) => {
+      assertTrustedSender(event);
+      return run(importSimBrief(pilot));
     });
     ipcMain.handle(addonLibraryChannel, event => {
       assertTrustedSender(event);

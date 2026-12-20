@@ -3,6 +3,13 @@ import {Schema} from 'effect';
 
 import {
   addonLibraryChannel,
+  getFlightsChannel,
+  addFlightChannel,
+  setFlightStatusChannel,
+  importSimBriefChannel,
+  flightsSchema,
+  flightSchema,
+  flightDraftSchema,
   addonLibrarySchema,
   enrichAirportsChannel,
   enrichmentResultSchema,
@@ -50,5 +57,17 @@ const desktop: DesktopApi = {
   scanAddons: simulator => invoke(scanResultSchema, scanAddonsChannel, simulator),
   enrichAirports: (simulator, apiKey) =>
     invoke(enrichmentResultSchema, enrichAirportsChannel, simulator, apiKey),
+  getFlights: () => invoke(flightsSchema, getFlightsChannel),
+  addFlight: draft => invoke(flightSchema, addFlightChannel, draft),
+  setFlightStatus: (id, status) =>
+    invoke(flightSchema, setFlightStatusChannel, id, status),
+  importSimBrief: pilot =>
+    invoke(flightDraftSchema, importSimBriefChannel, pilot).catch(error => {
+      const prefix = `Error invoking remote method '${importSimBriefChannel}': Error: `;
+      if (error instanceof Error && error.message.startsWith(prefix)) {
+        throw new Error(error.message.slice(prefix.length));
+      }
+      throw error;
+    }),
 };
 contextBridge.exposeInMainWorld('desktop', desktop);

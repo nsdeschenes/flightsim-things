@@ -1,4 +1,11 @@
-import {index, primaryKey, real, sqliteTable, text} from 'drizzle-orm/sqlite-core';
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+} from 'drizzle-orm/sqlite-core';
 
 import type {SimulatorId} from './simulators.js';
 
@@ -43,3 +50,20 @@ export const airports = sqliteTable(
     index('airports_iata').on(table.iataCode),
   ]
 );
+
+export const flights = sqliteTable('flights', {
+  id: integer().primaryKey(),
+  createdAt: text().notNull(),
+  status: text({enum: ['planned', 'inFlight', 'completed']})
+    .notNull()
+    .default('planned'),
+  departure: text().notNull(),
+  arrival: text().notNull(),
+  aircraftType: text().notNull(),
+  callSign: text().notNull(),
+  route: text().notNull(),
+  alternate: text(),
+  altitudeFt: integer(),
+  distanceNm: integer(),
+  durationSec: integer(),
+});

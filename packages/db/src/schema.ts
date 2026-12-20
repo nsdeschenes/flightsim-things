@@ -1,1 +1,6 @@
-export {addons, airports, simulatorSettings} from '@flightsim-things/contract/tables';
+export {
+  addons,
+  airports,
+  flights,
+  simulatorSettings,
+} from '@flightsim-things/contract/tables';

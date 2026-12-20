@@ -39,6 +39,7 @@ test('lazily migrates once, closes its scope, and preserves inventory across con
             {name: '__drizzle_migrations'},
             {name: 'addons'},
             {name: 'airports'},
+            {name: 'flights'},
             {name: 'simulator_settings'},
           ]);
           const migrations = yield* Effect.promise(() =>
@@ -51,6 +52,10 @@ test('lazily migrates once, closes its scope, and preserves inventory across con
             }),
             expect.objectContaining({
               name: expect.stringMatching(/^\d{14}_airport-metadata$/),
+              hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+            }),
+            expect.objectContaining({
+              name: expect.stringMatching(/^\d{14}_flights$/),
               hash: expect.stringMatching(/^[a-f0-9]{64}$/),
             }),
           ]);
@@ -223,6 +228,67 @@ test('retains airport metadata only while the installed package folder stays the
         })
       )
     );
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('keeps repeat flights independent across rescans and restarts', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'flightsim-db-'));
+  const path = join(directory, 'test.sqlite');
+  const draft = {
+    departure: 'KSEA',
+    arrival: 'KPDX',
+    aircraftType: 'A320',
+    callSign: 'ASA23',
+    route: 'DCT OLM DCT',
+    alternate: 'KEUG',
+    altitudeFt: 16000,
+    distanceNm: 130,
+    durationSec: 2300,
+  };
+  try {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const database = yield* openDatabase(path);
+          const first = yield* database.addFlight(draft);
+          expect(first).toEqual({
+            ...draft,
+            id: 1,
+            status: 'planned',
+            createdAt: expect.any(String),
+          });
+          yield* database.addFlight({...draft, alternate: null, route: ''});
+          expect(yield* database.setFlightStatus(first.id, 'inFlight')).toEqual({
+            ...first,
+            status: 'inFlight',
+          });
+          yield* database.setFlightStatus(first.id, 'completed');
+          const missing = yield* database
+            .setFlightStatus(999, 'completed')
+            .pipe(Effect.flip);
+          expect(missing.operation).toBe('set flight status');
+          yield* database.replaceInventory('msfs2020', '/Community', [addon]);
+        })
+      )
+    );
+    const flights = await Effect.runPromise(
+      Effect.scoped(
+        openDatabase(path).pipe(Effect.flatMap(database => database.getFlights()))
+      )
+    );
+    expect(flights).toEqual([
+      {
+        ...draft,
+        id: 2,
+        alternate: null,
+        route: '',
+        status: 'planned',
+        createdAt: expect.any(String),
+      },
+      {...draft, id: 1, status: 'completed', createdAt: expect.any(String)},
+    ]);
   } finally {
     await rm(directory, {recursive: true, force: true});
   }

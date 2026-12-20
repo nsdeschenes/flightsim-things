@@ -47,12 +47,54 @@ const inventory: SimulatorInventory = {
   ],
 };
 
+const draft = {
+  departure: 'KSEA',
+  arrival: 'KLAX',
+  aircraftType: 'B738',
+  callSign: 'ASA910',
+  route: 'DCT',
+  alternate: null,
+  distanceNm: null,
+  altitudeFt: null,
+  durationSec: null,
+};
+const flight = {
+  ...draft,
+  id: 1,
+  createdAt: '2026-12-20T12:30:00.000Z',
+  status: 'planned',
+};
+
 const calls: Array<{
   name: string;
   run: (api: DesktopApi) => Promise<unknown>;
   args: unknown[];
   result: unknown;
 }> = [
+  {
+    name: 'getFlights',
+    run: api => api.getFlights(),
+    args: ['flights:list'],
+    result: [flight],
+  },
+  {
+    name: 'addFlight',
+    run: api => api.addFlight(draft),
+    args: ['flights:add', draft],
+    result: flight,
+  },
+  {
+    name: 'setFlightStatus',
+    run: api => api.setFlightStatus(1, 'completed'),
+    args: ['flights:set-status', 1, 'completed'],
+    result: {...flight, status: 'completed'},
+  },
+  {
+    name: 'importSimBrief',
+    run: api => api.importSimBrief('12345'),
+    args: ['flights:import-simbrief', '12345'],
+    result: draft,
+  },
   {
     name: 'getOpenAipKeyStatus',
     run: api => api.getOpenAipKeyStatus(),

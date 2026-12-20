@@ -1,7 +1,7 @@
 # Flightsim Things
 
-An Electron application with a React interface and SQLite storage for MSFS addons.
-The window displays runtime health through a typed, isolated preload API.
+Flightsim Things is a desktop app for managing MSFS add-ons and tracking flights.
+It stores your library and flight log in a local SQLite database.
 
 ## Run locally
 
@@ -20,6 +20,29 @@ and arm64, Windows x64, and macOS arm64. Intel macOS needs a different driver.
 React and StyleX changes update through Vite. Restart `pnpm dev` after changing the
 main process, preload, contract, or database package. Stop both processes with Ctrl+C.
 Opening Vite in a browser displays a message to open the desktop app.
+
+### Track a flight
+
+Open **Flights**. Enter the departure and arrival airport codes, aircraft type, and
+call sign. You can add a route or leave it blank.
+
+Search scanned scenery by airport name, simulator code, or IATA code.
+Selecting a result fills in the simulator code. You can also enter a code
+with 3 to 8 letters or digits, even if you have no scenery installed.
+In the flight log, select a linked code to see all matching installations.
+These links follow your latest scans, including for flights you saved earlier.
+
+To fill the form from SimBrief, enter your Pilot ID or username and select
+**Import from SimBrief**. The app requests your
+[latest flight plan](https://forum.navigraph.com/t/fetching-a-users-latest-ofp-data/5297)
+only when you select this button. A successful import replaces the draft.
+Review the details and select **Save flight**. If you change an airport, the
+aircraft type, or the route, the app clears the alternate and estimates for the
+original plan.
+
+The flight log starts each entry as **Planned**. Change the status to **In flight**
+or **Completed** as you fly. You control the status manually. The log stays on
+this device and survives add-on scans.
 
 ### Scan installed add-ons
 
@@ -83,11 +106,11 @@ Saving these settings makes no request to OpenAI. The app does not yet suggest r
 | -------------------- | ------------------------------------------------------------- | ---------------------- |
 | `packages/interface` | React UI, StyleX styles, Vite                                 | contract               |
 | `packages/electron`  | Main process, sandboxed preload, window and database lifetime | contract, db           |
-| `packages/contract`  | `DesktopApi`, `RuntimeHealth`, and the IPC channel name       | None                   |
-| `packages/db`        | Drizzle schema, migrations, and addon storage                 | contract               |
+| `packages/contract`  | Database tables, shared types, and IPC channels               | None                   |
+| `packages/db`        | Drizzle migrations, add-on storage, and flight log            | contract               |
 
 The renderer cannot import the database or Node APIs. The preload API exposes
-typed methods for health, the addon library, and settings. Only the main process
+typed methods for health, the add-on library, flights, and settings. Only the main process
 can decrypt saved keys or create an OpenAI model with the Vercel AI SDK.
 It accepts requests only from the application's main frame and expected URL.
 Vite allows inline scripts during development for React refresh. Production keeps
@@ -95,12 +118,12 @@ Vite allows inline scripts during development for React refresh. Production keep
 
 The database lives at `app.getPath('userData')/flightsim.sqlite`. `openDatabase()`
 applies pending Drizzle migrations before returning the handle. Table definitions
-live in `packages/db/src/schema.ts`. After changing the schema, run
+live in `packages/contract/src/tables.ts`. After a schema change, build the contract
+with `pnpm --filter @flightsim-things/contract build`. Run
 `pnpm --filter @flightsim-things/db db:generate --name=<change>` and commit the
 generated SQL and snapshot under `packages/db/drizzle`. That directory ships with
 the database package so desktop startup can migrate independently of the working
-directory. Library callers use `await openDatabase(path)`, access `handle.db`, and
-call `handle.close()` when finished.
+directory. The database closes when its Effect scope ends.
 
 ## Commands
 
@@ -111,7 +134,7 @@ call `handle.close()` when finished.
 | `pnpm dev:demo`     | Opens development with a persistent sample library in a separate profile    |
 | `pnpm start`        | Opens the built desktop app                                                 |
 | `pnpm typecheck`    | Builds shared declarations and checks all packages and desktop tests        |
-| `pnpm test`         | Checks SQLite migrations, addon scanning, and persistence                   |
+| `pnpm test`         | Checks migrations, add-on scans, flight storage, and SimBrief imports       |
 | `pnpm test:desktop` | Checks production and Vite desktop UI, IPC, extracted styles, and isolation |
 | `pnpm lint`         | Runs Oxlint                                                                 |
 | `pnpm fmt`          | Formats source and configuration with Oxfmt                                 |

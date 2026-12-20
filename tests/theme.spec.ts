@@ -50,6 +50,7 @@ test.beforeEach(async ({page}) => {
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
         getAddonLibrary: async () => [inventory],
+        getFlights: async () => [],
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
           reasoningEffort: 'low',
@@ -153,7 +154,7 @@ test('portaled menus, tooltips and map markers inherit the shared palette', asyn
 for (const width of [390, 1280]) {
   test(`production routes fit a ${width}px viewport`, async ({page}, testInfo) => {
     await page.setViewportSize({width, height: 900});
-    for (const route of ['/', '/scenery', '/settings']) {
+    for (const route of ['/', '/scenery', '/flights', '/settings']) {
       await page.goto(`http://127.0.0.1:5173/#${route}`);
       await expect(page.getByRole('status')).toHaveText(
         'Runtime ready. Database connected.'
