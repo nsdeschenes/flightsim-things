@@ -251,6 +251,39 @@ test('OpenStreetMap lines up with the selected airport and recovers from a tile 
   await expect(tile).toHaveCount(0);
 });
 
+test('OpenStreetMap keeps the previous tiles until the next zoom loads', async ({
+  page,
+}) => {
+  const gate = Promise.withResolvers<void>();
+  await page.route('https://tile.openstreetmap.org/**', async route => {
+    if (route.request().url().includes('/13/')) {
+      await gate.promise;
+    }
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="green"/></svg>',
+    });
+  });
+  await openScenery(page);
+  await page.getByRole('button', {name: 'Orphan airport', exact: true}).click();
+  await page.getByRole('button', {name: 'OpenStreetMap'}).click();
+  const previous = page.locator('image[href$="/12/1217/1473.png"]');
+  await expect(previous).toBeVisible();
+  const request = page.waitForRequest('https://tile.openstreetmap.org/13/**');
+  await page.getByRole('button', {name: 'Zoom in'}).click();
+  await request;
+  try {
+    await expect(previous).toBeVisible({timeout: 1000});
+  } finally {
+    gate.resolve();
+  }
+  await expect(previous).toHaveCount(0);
+  await expect(page.locator('image[href*="/13/"]').first()).toBeVisible();
+  await page.getByRole('button', {name: 'Zoom out'}).click();
+  await expect(previous).toBeVisible();
+  await expect(page.locator('image[href*="/13/"]')).toHaveCount(0);
+});
+
 test('scenery shows loading and empty scan guidance', async ({page}) => {
   await page.addInitScript(() =>
     Object.assign(window, {
