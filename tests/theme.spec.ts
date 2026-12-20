@@ -127,14 +127,11 @@ test('portaled menus, tooltips and map markers inherit the shared palette', asyn
   await expect(tooltip).toHaveText('/Community/orbx-lowi');
   await expect(tooltip).toHaveCSS('background-color', 'rgb(28, 7, 112)');
   await page.keyboard.press('Escape');
-  const marker = page
-    .getByTestId('scenery-map')
-    .locator('g[data-ts-key="airports"] path')
-    .first();
+  const marker = page.getByTestId('airport-marker').first();
   await expect(marker).toHaveCSS('fill', 'rgb(58, 154, 255)');
   const mapColors = await page.getByTestId('scenery-map').evaluate(element => {
-    const marker = element.querySelector('g[data-ts-key="airports"] path')!;
-    const land = element.querySelector('g[data-ts-key="land"] path')!;
+    const marker = element.querySelector('[data-testid="airport-marker"]')!;
+    const land = element.querySelector('[data-testid="map-land"]')!;
     return {
       stroke: getComputedStyle(marker).stroke,
       land: getComputedStyle(land).fill,

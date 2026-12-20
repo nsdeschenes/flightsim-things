@@ -209,6 +209,10 @@ function matchesSearch(record: Installation, search: string) {
     .includes(search);
 }
 
+function countLabel(count: number, noun: 'installation' | 'map location') {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
 function SceneryResults({
   records,
   simulators,
@@ -231,16 +235,11 @@ function SceneryResults({
   return (
     <>
       <p aria-live="polite" {...stylex.props(styles.summary)}>
-        {filtered.length} installations · {map.mappedCount} mapped ·{' '}
-        {filtered.length - map.mappedCount} without coordinates · {map.locationCount} map
-        locations
+        {countLabel(filtered.length, 'installation')} · {map.mappedCount} mapped ·{' '}
+        {filtered.length - map.mappedCount} without coordinates ·{' '}
+        {countLabel(map.groups.length, 'map location')}
       </p>
-      <SceneryMap
-        records={filtered}
-        selectedId={selectedId}
-        focusPosition={map.focusPosition}
-        onSelect={onSelect}
-      />
+      <SceneryMap groups={map.groups} selected={map.coincident} onSelect={onSelect} />
       <ResultsNotice
         loaded={loaded}
         total={records.length}
@@ -251,7 +250,7 @@ function SceneryResults({
       <InstallationDetails
         selected={selected}
         selectedId={selectedId}
-        coincident={map.coincident}
+        coincident={map.coincident?.records ?? []}
         onSelect={onSelect}
       />
       {simulators.map(simulator => (
@@ -273,9 +272,8 @@ function sceneryMapData(records: Installation[], selected: Installation | undefi
   );
   return {
     mappedCount: groups.reduce((count, group) => count + group.records.length, 0),
-    locationCount: groups.length,
-    focusPosition: selected?.position,
-    coincident: coincident?.records ?? [],
+    groups,
+    coincident,
   };
 }
 

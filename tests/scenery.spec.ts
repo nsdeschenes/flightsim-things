@@ -1,16 +1,6 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, type Page} from '@playwright/test';
 
-test('scenery links filtered installations and map without moving the camera on selection', async ({
-  page,
-  context,
-}) => {
-  const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => {
-    if (message.type() === 'error') {
-      errors.push(message.text());
-    }
-  });
+async function openScenery(page: Page) {
   await page.addInitScript(() => {
     const airport = (
       sourceKey: string,
@@ -65,6 +55,20 @@ test('scenery links filtered installations and map without moving the camera on 
     });
   });
   await page.goto('http://127.0.0.1:5173/#/scenery');
+}
+
+test('scenery links filtered installations and map without moving the camera on selection', async ({
+  page,
+  context,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  await openScenery(page);
   const map = page.getByTestId('scenery-map');
   await expect(map.locator('svg').first()).toBeVisible();
   const initialBox = await map.boundingBox();
@@ -75,9 +79,22 @@ test('scenery links filtered installations and map without moving the camera on 
       {exact: true}
     )
   ).toBeVisible();
-  const markers = map.locator('g[data-ts-key="airports"] path');
+  const markers = map.getByTestId('airport-marker');
   await expect(markers).toHaveCount(2);
-  await markers.first().click({force: true});
+  const equator = (await markers.first().boundingBox())!;
+  const north = (await markers.last().boundingBox())!;
+  // The two airports are 73 degrees apart in longitude, at 0° and 45° north.
+  expect((equator.x - north.x) / initialBox!.width).toBeCloseTo(73 / 360, 3);
+  expect((equator.y - north.y) / initialBox!.width).toBeCloseTo(0.140275, 3);
+  expect(equator.width).toBeLessThanOrEqual(16);
+  await markers.first().hover();
+  await expect(page.getByRole('region', {name: 'Scenery map'})).toContainText(
+    'Coincident airport / Zero airport'
+  );
+  await expect(map).not.toContainText('ZERO');
+  await expect(map).not.toContainText('ORPHAN');
+  await markers.first().click();
+  await expect(map.getByText('2', {exact: true})).toHaveCount(0);
   await expect(
     page
       .getByRole('region', {name: 'Installation details'})
@@ -87,7 +104,7 @@ test('scenery links filtered installations and map without moving the camera on 
   await page.getByRole('button', {name: 'Zoom in', exact: true}).click();
   await expect(map).toHaveAttribute('data-camera', /,1.5$/);
   const camera = await map.getAttribute('data-camera');
-  const coastline = map.locator('g[data-ts-key="land"] path').first();
+  const coastline = map.getByTestId('map-land');
   const coastlinePath = await coastline.getAttribute('d');
   await page.getByRole('button', {name: 'Zero airport', exact: true}).click();
   await expect(map).toHaveAttribute('data-camera', camera!);
@@ -104,8 +121,13 @@ test('scenery links filtered installations and map without moving the camera on 
   await page.getByRole('button', {name: 'Focus airport'}).click();
   await expect(map).toHaveAttribute('data-camera', /,6$/);
   await expect(coastline).not.toHaveAttribute('d', coastlinePath!);
-  await page.getByRole('button', {name: 'World overview'}).click();
+  const zoomControls = page.getByRole('group', {name: 'Map controls'});
+  await zoomControls.getByRole('button', {name: 'Zoom out'}).click();
+  await expect(map).toHaveAttribute('data-camera', /,4$/);
+  const reset = zoomControls.getByRole('button', {name: 'Reset map'});
+  await reset.click();
   await expect(map).toHaveAttribute('data-camera', '0,0,1');
+  await expect(details.getByRole('heading', {name: 'Coincident airport'})).toBeVisible();
   const box = await map.boundingBox();
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
   const overviewPath = await coastline.getAttribute('d');
@@ -124,6 +146,8 @@ test('scenery links filtered installations and map without moving the camera on 
   expect(pannedCamera[0]).toBeCloseTo(zoomedCamera[0]! + 40);
   expect(pannedCamera[1]).toBeCloseTo(zoomedCamera[1]! + 20);
   expect(pannedCamera[2]).toBe(zoomedCamera[2]);
+  await reset.click();
+  await expect(coastline).toHaveAttribute('d', overviewPath!);
   await page.getByRole('combobox', {name: 'Simulator', exact: true}).click();
   await page.getByRole('option', {name: 'MSFS 2020', exact: true}).click();
   await expect(
@@ -179,6 +203,93 @@ test('scenery links filtered installations and map without moving the camera on 
   await page.getByRole('button', {name: 'Zoom in', exact: true}).click();
   await expect(map).toHaveAttribute('data-camera', /,1.5$/);
   expect(errors).toEqual([]);
+});
+
+test('OpenStreetMap lines up with the selected airport and recovers from a tile outage', async ({
+  page,
+}) => {
+  const tiles: string[] = [];
+  let offline = false;
+  await page.route('https://tile.openstreetmap.org/**', route => {
+    tiles.push(route.request().url());
+    return offline
+      ? route.abort('internetdisconnected')
+      : route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="skyblue"/></svg>',
+        });
+  });
+  await openScenery(page);
+  const map = page.getByTestId('scenery-map');
+  const streets = page.getByRole('button', {name: 'OpenStreetMap', exact: true});
+  await page.getByRole('button', {name: 'Orphan airport', exact: true}).click();
+  await expect(map.getByTestId('map-land')).toBeVisible();
+  expect(tiles).toEqual([]);
+
+  await streets.click();
+  await expect(streets).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('link', {name: /OpenStreetMap/})).toHaveAttribute(
+    'href',
+    'https://www.openstreetmap.org/copyright'
+  );
+  const url = 'https://tile.openstreetmap.org/12/1217/1473.png';
+  const tile = map.locator(`image[href="${url}"]`);
+  await expect(tile).toBeVisible();
+  await expect.poll(() => tiles).toContain(url);
+  const box = (await map.boundingBox())!;
+  const image = (await tile.boundingBox())!;
+  expect(image.x + 0.42222 * image.width).toBeCloseTo(box.x + box.width / 2, 0);
+  expect(image.y + 0.43375 * image.height).toBeCloseTo(box.y + box.height / 2, 0);
+  const marker = (await map.getByTestId('airport-marker').boundingBox())!;
+  expect(marker.x + marker.width / 2).toBeCloseTo(box.x + box.width / 2, 0);
+  expect(marker.y + marker.height / 2).toBeCloseTo(box.y + box.height / 2, 0);
+
+  offline = true;
+  await page.getByRole('button', {name: 'Reset map'}).click();
+  await expect(page.getByText(/OpenStreetMap unavailable/)).toBeVisible();
+  await expect(map.getByTestId('map-land')).toBeVisible();
+  await expect(streets).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('heading', {name: 'Orphan airport'})).toBeVisible();
+  offline = false;
+  await streets.click();
+  await expect(tile).toBeVisible();
+  await expect(page.getByText(/OpenStreetMap unavailable/)).toHaveCount(0);
+  await streets.click();
+  await expect(map.getByTestId('map-land')).toBeVisible();
+  await expect(tile).toHaveCount(0);
+});
+
+test('OpenStreetMap keeps the previous tiles until the next zoom loads', async ({
+  page,
+}) => {
+  const gate = Promise.withResolvers<void>();
+  await page.route('https://tile.openstreetmap.org/**', async route => {
+    if (route.request().url().includes('/13/')) {
+      await gate.promise;
+    }
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="green"/></svg>',
+    });
+  });
+  await openScenery(page);
+  await page.getByRole('button', {name: 'Orphan airport', exact: true}).click();
+  await page.getByRole('button', {name: 'OpenStreetMap'}).click();
+  const previous = page.locator('image[href$="/12/1217/1473.png"]');
+  await expect(previous).toBeVisible();
+  const request = page.waitForRequest('https://tile.openstreetmap.org/13/**');
+  await page.getByRole('button', {name: 'Zoom in'}).click();
+  await request;
+  try {
+    await expect(previous).toBeVisible({timeout: 1000});
+  } finally {
+    gate.resolve();
+  }
+  await expect(previous).toHaveCount(0);
+  await expect(page.locator('image[href*="/13/"]').first()).toBeVisible();
+  await page.getByRole('button', {name: 'Zoom out'}).click();
+  await expect(previous).toBeVisible();
+  await expect(page.locator('image[href*="/13/"]')).toHaveCount(0);
 });
 
 test('scenery shows loading and empty scan guidance', async ({page}) => {

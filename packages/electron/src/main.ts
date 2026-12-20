@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 
 import {Deferred, Effect, Fiber} from 'effect';
 
-import {app, BrowserWindow, ipcMain, safeStorage, session} from 'electron';
+import {app, BrowserWindow, ipcMain, safeStorage, session, shell} from 'electron';
 import type {IpcMainInvokeEvent} from 'electron';
 
 import {
@@ -218,7 +218,18 @@ const application = Effect.scoped(
           webSecurity: true,
         },
       });
-      window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
+      window.webContents.setUserAgent(
+        `${window.webContents.getUserAgent()} FlightsimThings/${app.getVersion()} (+https://github.com/nsdeschenes/flightsim-things)`
+      );
+      window.webContents.setWindowOpenHandler(({url}) => {
+        if (
+          url === 'https://www.openstreetmap.org/copyright' ||
+          url === 'https://www.naturalearthdata.com/about/terms-of-use/'
+        ) {
+          void shell.openExternal(url).catch(error => console.error(error));
+        }
+        return {action: 'deny'};
+      });
       window.webContents.on('will-navigate', event => event.preventDefault());
       run(Effect.promise(() => window.loadURL(rendererUrl))).catch(error => {
         closing = true;
