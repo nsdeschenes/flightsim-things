@@ -53,7 +53,7 @@ export function Atlas({
     const [x, y] = projection(center)!;
     if (
       markers.some(
-        marker => Math.abs(marker.x - x) < radius + 16 && Math.abs(marker.y - y) < 30
+        marker => Math.abs(marker.x - x) < radius + 8 && Math.abs(marker.y - y) < 15
       )
     ) {
       continue;

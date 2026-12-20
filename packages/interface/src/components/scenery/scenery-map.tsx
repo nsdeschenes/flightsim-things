@@ -17,6 +17,8 @@ import {polarLimit, StreetTiles, tileSize} from './street-tiles';
 type Layer = 'atlas' | 'streets' | 'unavailable';
 type Size = {width: number; height: number};
 
+const markerRadius = 8;
+
 function equatorY({width, height}: Size) {
   return height / 2 + width / 16;
 }
@@ -43,10 +45,15 @@ function visibleMarkers(
   return ordered
     .map(group => {
       const [x, y] = project(projection, group.position);
-      const {airport} = group.records[0];
-      return {group, x, y, code: airport.icaoCode || airport.iataCode};
+      return {group, x, y};
     })
-    .filter(({x, y}) => x >= -13 && y >= -13 && x <= width + 13 && y <= height + 13);
+    .filter(
+      ({x, y}) =>
+        x >= -markerRadius &&
+        y >= -markerRadius &&
+        x <= width + markerRadius &&
+        y <= height + markerRadius
+    );
 }
 
 function useMapCamera(streets: boolean) {
@@ -156,9 +163,9 @@ export function SceneryMap({
   }
 
   const markers = visibleMarkers(groups, selected, projection, size);
+  const markerScale = Math.min(1, 0.75 * Math.sqrt(camera.k));
   const active =
     markers.find(({group}) => group.records[0].id === hover)?.group ?? selected;
-  const showCodes = codesFit(markers);
   return (
     <section aria-label="Scenery map" {...stylex.props(styles.section)}>
       <Controls>
@@ -202,23 +209,19 @@ export function SceneryMap({
             ) : (
               <Atlas projection={projection} markers={markers} />
             )}
-            {markers.map(({group, x, y, code}) => {
+            {markers.map(({group, x, y}) => {
               const first = group.records[0];
+              const highlighted = group === selected;
               return (
                 <g
                   key={first.id}
-                  transform={`translate(${x},${y})`}
+                  transform={`translate(${x},${y}) scale(${highlighted ? 1 : markerScale})`}
                   {...stylex.props(styles.marker)}
                   onMouseEnter={() => setHover(first.id)}
                   onMouseLeave={() => setHover(null)}
                   onClick={() => onSelect(first.id)}
                 >
-                  <AirportMarker
-                    count={group.records.length}
-                    selected={group === selected}
-                    code={showCodes || group === active ? code : null}
-                    labelY={y < 35 ? 28 : -18}
-                  />
+                  <AirportMarker selected={highlighted} />
                 </g>
               );
             })}
@@ -246,60 +249,27 @@ export function SceneryMap({
   );
 }
 
-function codesFit(markers: {x: number; y: number}[]) {
-  return (
-    markers.length <= 8 &&
-    markers.every((point, index) =>
-      markers
-        .slice(0, index)
-        .every(
-          other => Math.abs(point.x - other.x) > 72 || Math.abs(point.y - other.y) > 46
-        )
-    )
-  );
-}
-
-function AirportMarker({
-  count,
-  selected,
-  code,
-  labelY,
-}: {
-  count: number;
-  selected: boolean;
-  code: string | null;
-  labelY: number;
-}) {
+function AirportMarker({selected}: {selected: boolean}) {
   return (
     <>
-      <circle r={13} fill={colors.surface} />
+      <circle
+        r={markerRadius}
+        fill={colors.surface}
+        stroke="transparent"
+        strokeWidth={8}
+      />
       <circle
         data-testid="airport-marker"
-        r={10.5}
-        strokeWidth={2}
+        r={6}
+        strokeWidth={1.5}
         fill={selected ? colors.mapSelectedMarker : colors.mapMarker}
         stroke={colors.mapMarkerBorder}
       />
-      <g pointerEvents="none" fill={colors.mapMarkerBorder}>
-        {count > 1 ? (
-          <text y={4} textAnchor="middle">
-            {count}
-          </text>
-        ) : (
-          <path d="M-1.5 -4.5 Q0 -10 1.5 -4.5 L1.5 -2 L7 1 V3 L1.5 1.5 L1 5 L3 6 V7 L0 6.5 L-3 7 V6 L-1 5 L-1.5 1.5 L-7 3 V1 L-1.5 -2 Z" />
-        )}
-        {code && (
-          <text
-            y={labelY}
-            textAnchor="middle"
-            stroke={colors.surface}
-            strokeWidth={4}
-            paintOrder="stroke"
-          >
-            {code}
-          </text>
-        )}
-      </g>
+      <path
+        pointerEvents="none"
+        fill={colors.mapMarkerBorder}
+        d="M-1 -3 Q0 -6 1 -3 L1 -1 L4.5 1 V2 L1 1 L0.75 3 L2 4 V4.5 L0 4 L-2 4.5 V4 L-0.75 3 L-1 1 L-4.5 2 V1 L-1 -1 Z"
+      />
     </>
   );
 }
@@ -376,7 +346,6 @@ const styles = stylex.create({
   },
   marker: {
     cursor: 'pointer',
-    fontWeight: typography.bold,
   },
   sign: {
     fontSize: '20px',

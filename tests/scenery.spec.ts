@@ -86,7 +86,15 @@ test('scenery links filtered installations and map without moving the camera on 
   // The two airports are 73 degrees apart in longitude, at 0° and 45° north.
   expect((equator.x - north.x) / initialBox!.width).toBeCloseTo(73 / 360, 3);
   expect((equator.y - north.y) / initialBox!.width).toBeCloseTo(0.140275, 3);
+  expect(equator.width).toBeLessThanOrEqual(16);
+  await markers.first().hover();
+  await expect(page.getByRole('region', {name: 'Scenery map'})).toContainText(
+    'Coincident airport / Zero airport'
+  );
+  await expect(map).not.toContainText('ZERO');
+  await expect(map).not.toContainText('ORPHAN');
   await markers.first().click();
+  await expect(map.getByText('2', {exact: true})).toHaveCount(0);
   await expect(
     page
       .getByRole('region', {name: 'Installation details'})
