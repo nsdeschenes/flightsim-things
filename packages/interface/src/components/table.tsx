@@ -11,10 +11,17 @@ export function TableContainer(props: TableContainerProps): ReactElement {
   return <div {...mergeProps<'div'>(stylex.props(styles.container), props)} />;
 }
 
-export type TableProps = ComponentPropsWithRef<'table'>;
+export type TableProps = ComponentPropsWithRef<'table'> & {responsive?: boolean};
 
-export function Table(props: TableProps): ReactElement {
-  return <table {...mergeProps<'table'>(stylex.props(styles.table), props)} />;
+export function Table({responsive, ...props}: TableProps): ReactElement {
+  return (
+    <table
+      {...mergeProps<'table'>(
+        stylex.props(styles.table, responsive && styles.responsive),
+        props
+      )}
+    />
+  );
 }
 
 export function TableRow(props: ComponentPropsWithRef<'tr'>): ReactElement {
@@ -50,13 +57,14 @@ const styles = stylex.create({
   },
   container: {overflowX: 'auto', marginTop: spacing.lg},
   table: {width: '100%', minWidth: 640, borderCollapse: 'collapse', textAlign: 'left'},
+  responsive: {minWidth: 0},
   caption: {textAlign: 'left', fontWeight: 600, marginBottom: spacing.sm},
   header: {
-    fontFamily: typography.mono,
-    backgroundColor: colors.workspace,
+    fontFamily: typography.family,
+    backgroundColor: colors.pageBackground,
     color: colors.textMuted,
     fontSize: typography.small,
-    fontWeight: 400,
+    fontWeight: typography.medium,
   },
   cell: {
     padding: spacing.md,

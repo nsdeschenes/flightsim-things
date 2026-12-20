@@ -104,10 +104,7 @@ try {
   try {
     const page = await app.firstWindow();
     await page.getByRole('heading', {name: 'Flightsim Things'}).waitFor();
-    await page
-      .getByRole('status')
-      .filter({hasText: 'Runtime ready. Database connected.'})
-      .waitFor();
+    await page.getByRole('status').filter({hasText: 'Database connected'}).waitFor();
     assert.deepEqual(
       await page.evaluate(() => ({
         require: typeof Reflect.get(window, 'require'),

@@ -5,7 +5,15 @@ import {typography} from './typography.stylex';
 import {radii} from './radii.stylex';
 
 export const feedbackStyles = stylex.create({
-  label: {fontFamily: typography.mono, fontSize: typography.label, fontWeight: 400},
+  hiddenLabel: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    clipPath: 'inset(50%)',
+    whiteSpace: 'nowrap',
+  },
+  label: {fontSize: typography.label, fontWeight: typography.medium},
   error: {color: colors.errorText, fontSize: typography.small, marginTop: spacing.xs},
   success: {
     color: colors.successText,

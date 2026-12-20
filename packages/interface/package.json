@@ -14,7 +14,7 @@
   "dependencies": {
     "@base-ui/react": "1.9.0",
     "@flightsim-things/contract": "workspace:*",
-    "@fontsource/b612": "5.3.1",
+    "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource/share-tech-mono": "5.3.1",
     "@stylexjs/stylex": "0.19.2",
     "@tanstack/react-form": "1.33.6",
@@ -24,6 +24,7 @@
     "d3-geo": "3.1.2",
     "d3-selection": "3.0.1",
     "d3-zoom": "3.0.1",
+    "lucide-react": "1.93.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "topojson-client": "3.1.0",

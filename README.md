@@ -60,6 +60,16 @@ The library can include bundled Official packages. It covers local package folde
 and uses Community scenery metadata for airport discovery. Scenery can appear in
 the library without an airport point.
 
+### Browse your library
+
+In **Library**, press **/** to search by package name, creator, folder, or airport
+code. Filter by simulator or add-on type. Select a name to see its full path and
+version. For airports with a simulator code, you can open **Scenery** from the
+details.
+
+The flight summary shows the most recently saved flight marked **In flight**.
+If none is active, it shows the latest plan, then the latest completed flight.
+
 ### Explore installed airports
 
 Open **Scenery** to see airports with coordinates on the offline atlas.
@@ -81,7 +91,7 @@ The repository includes sample aircraft, liveries, scenery, and airports in
 1. Run `pnpm dev` and open **Settings**.
 2. Under the matching simulator, enter the full path to its fixture directory in
    **Packages or Community folder**.
-3. Select **Save path**, then **Scan addons**. Open **Home** or **Scenery** to see
+3. Select **Save path**, then **Scan addons**. Open **Library** or **Scenery** to see
    the imported packages.
 
 Saving the fixture path and scanning replaces that simulator's inventory in the

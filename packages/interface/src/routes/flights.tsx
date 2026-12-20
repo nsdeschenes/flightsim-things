@@ -23,7 +23,7 @@ import {FlightAirport, FlightInput} from '../components/flight-airport';
 import {FormField} from '../components/form-field';
 import {Heading} from '../components/heading';
 import {Section} from '../components/section';
-import {flightAirports, type FlightAirports} from '../library';
+import {flightAirports, flightDuration, type FlightAirports} from '../library';
 import {
   addFlightOptions,
   desktopQueries,
@@ -71,7 +71,7 @@ function Flights() {
     <>
       <Heading>Flights</Heading>
       <NewFlight airports={airports} />
-      <Section aria-label="Flight log">
+      <Section id="flight-log" aria-label="Flight log">
         <Heading as="h3">Flight log</Heading>
         {window.desktop && <FlightLog airports={airports} />}
       </Section>
@@ -311,19 +311,13 @@ function measurement(value: number | null, unit: string) {
   return value === null ? null : `${value.toLocaleString()} ${unit}`;
 }
 
-function enrouteTime(seconds: number) {
-  const minutes = Math.round(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  return hours ? `${hours}h ${minutes % 60}m en route` : `${minutes} min en route`;
-}
-
 function PlanDetails({flight}: {flight: FlightDraft}) {
   const {alternate, altitudeFt, distanceNm, durationSec} = flight;
   const details = [
     alternate && `Alternate ${alternate}`,
     measurement(altitudeFt, 'ft'),
     measurement(distanceNm, 'NM'),
-    durationSec !== null && enrouteTime(durationSec),
+    durationSec !== null && `${flightDuration(durationSec)} en route`,
   ].filter(Boolean);
   return (
     details.length > 0 && (

@@ -68,16 +68,16 @@ test.beforeEach(async ({page}) => {
 test('sidebar links keep their selected colors on hover', async ({page}) => {
   await page.goto('http://127.0.0.1:5173/');
   const navigation = page.getByRole('navigation', {name: 'Main navigation'});
-  const home = navigation.getByRole('link', {name: 'Home', exact: true});
+  const home = navigation.getByRole('link', {name: 'Library', exact: true});
   await expect(home).toHaveAttribute('aria-current', 'page');
   await home.hover();
-  await expect(home).toHaveCSS('background-color', 'rgb(38, 28, 193)');
-  await expect(home).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(home).toHaveCSS('background-color', 'rgb(233, 241, 255)');
+  await expect(home).toHaveCSS('color', 'rgb(21, 92, 216)');
 
   const scenery = navigation.getByRole('link', {name: 'Scenery', exact: true});
   await scenery.hover();
-  await expect(scenery).toHaveCSS('background-color', 'rgb(232, 235, 250)');
-  await expect(scenery).toHaveCSS('color', 'rgb(28, 7, 112)');
+  await expect(scenery).toHaveCSS('background-color', 'rgb(242, 246, 252)');
+  await expect(scenery).toHaveCSS('color', 'rgb(18, 41, 65)');
 });
 
 test('flat controls retain their theme, focus and disabled states', async ({page}) => {
@@ -86,12 +86,12 @@ test('flat controls retain their theme, focus and disabled states', async ({page
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
   await expect(page.getByRole('heading', {name: 'Flightsim Things'})).toHaveCSS(
     'color',
-    'rgb(28, 7, 112)'
+    'rgb(18, 41, 65)'
   );
   const simulator = page.getByRole('region', {name: 'MSFS 2024', exact: true});
   const button = simulator.getByRole('button', {name: 'Save path', exact: true});
   await expect(button).toBeEnabled();
-  await expect(button).toHaveCSS('background-color', 'rgb(38, 28, 193)');
+  await expect(button).toHaveCSS('background-color', 'rgb(21, 92, 216)');
   await expect(button).toHaveCSS('box-shadow', 'none');
   await expect(button).toHaveCSS('border-top-width', '0px');
   await button.focus();
@@ -108,7 +108,7 @@ test('flat controls retain their theme, focus and disabled states', async ({page
   ).toBeGreaterThanOrEqual(3);
   await input.fill('');
   await expect(button).toBeDisabled();
-  await expect(button).not.toHaveCSS('background-color', 'rgb(38, 28, 193)');
+  await expect(button).not.toHaveCSS('background-color', 'rgb(21, 92, 216)');
 });
 
 test('portaled menus, tooltips and map markers inherit the shared palette', async ({
@@ -118,14 +118,14 @@ test('portaled menus, tooltips and map markers inherit the shared palette', asyn
   const simulator = page.getByRole('combobox', {name: 'Simulator', exact: true});
   await simulator.click();
   const option = page.getByRole('option', {name: 'MSFS 2024', exact: true});
-  await expect(option).toHaveCSS('color', 'rgb(28, 7, 112)');
+  await expect(option).toHaveCSS('color', 'rgb(18, 41, 65)');
   await option.click();
   await expect(simulator).toBeFocused();
   await page.keyboard.press('Tab');
   await page.getByText('orbx-lowi', {exact: true}).first().focus();
   const tooltip = page.getByRole('tooltip');
   await expect(tooltip).toHaveText('/Community/orbx-lowi');
-  await expect(tooltip).toHaveCSS('background-color', 'rgb(28, 7, 112)');
+  await expect(tooltip).toHaveCSS('background-color', 'rgb(18, 41, 65)');
   await page.keyboard.press('Escape');
   const marker = page.getByTestId('airport-marker').first();
   await expect(marker).toHaveCSS('fill', 'rgb(58, 154, 255)');
@@ -153,9 +153,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({width, height: 900});
     for (const route of ['/', '/scenery', '/flights', '/settings']) {
       await page.goto(`http://127.0.0.1:5173/#${route}`);
-      await expect(page.getByRole('status')).toHaveText(
-        'Runtime ready. Database connected.'
-      );
+      await expect(page.getByRole('status')).toHaveText('Database connected');
       if (route === '/scenery') {
         await expect(
           page.getByTestId('scenery-map').locator('svg').first()
