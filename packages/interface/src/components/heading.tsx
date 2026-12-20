@@ -20,13 +20,14 @@ export function Heading({as: Tag = 'h2', ...props}: HeadingProps): ReactElement 
 const styles = stylex.create({
   subheading: {
     fontSize: typography.title,
-    letterSpacing: '-0.2px',
+    letterSpacing: '-0.025em',
     marginBottom: spacing.sm,
   },
   root: {
     fontSize: typography.heading,
-    fontWeight: typography.medium,
-    letterSpacing: '-0.6px',
+    fontWeight: typography.bold,
+    lineHeight: 1.2,
+    letterSpacing: '-0.04em',
     marginTop: 0,
     marginBottom: spacing.lg,
   },

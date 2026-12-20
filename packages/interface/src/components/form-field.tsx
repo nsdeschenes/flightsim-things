@@ -6,6 +6,7 @@ import {feedbackStyles} from '../styles/feedback';
 export function FormField({
   field,
   label,
+  hideLabel,
   inputId,
   className,
   disabled,
@@ -18,6 +19,7 @@ export function FormField({
     };
   };
   label: string;
+  hideLabel?: boolean;
   inputId?: string;
   className?: string;
   disabled?: boolean;
@@ -33,7 +35,10 @@ export function FormField({
       disabled={disabled}
       className={className}
     >
-      <Field.Label {...stylex.props(feedbackStyles.label)} htmlFor={inputId}>
+      <Field.Label
+        {...stylex.props(feedbackStyles.label, hideLabel && feedbackStyles.hiddenLabel)}
+        htmlFor={inputId}
+      >
         {label}
       </Field.Label>
       {children}

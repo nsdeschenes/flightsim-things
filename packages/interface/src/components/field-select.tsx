@@ -1,3 +1,4 @@
+import {Check, ChevronDown} from 'lucide-react';
 import {Select} from '@base-ui/react/select';
 import * as stylex from '@stylexjs/stylex';
 import {controlStyles} from '../styles/control-styles';
@@ -7,6 +8,7 @@ import {radii} from '../styles/radii.stylex';
 
 export function FieldSelect<Value extends string>({
   items,
+  icon,
   label,
   disabled,
   name,
@@ -14,6 +16,7 @@ export function FieldSelect<Value extends string>({
   onValueChange,
   onBlur,
 }: {
+  icon?: React.ReactNode;
   items: Record<string, string>;
   label?: string;
   disabled?: boolean;
@@ -39,8 +42,11 @@ export function FieldSelect<Value extends string>({
         onBlur={onBlur}
         {...stylex.props(controlStyles.root, selectStyles.selectTrigger)}
       >
+        {icon}
         <Select.Value />
-        <Select.Icon>▾</Select.Icon>
+        <Select.Icon {...stylex.props(selectStyles.icon)}>
+          <ChevronDown size={15} aria-hidden />
+        </Select.Icon>
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner sideOffset={4}>
@@ -53,7 +59,9 @@ export function FieldSelect<Value extends string>({
                   {...stylex.props(selectStyles.selectItem)}
                 >
                   <Select.ItemText>{label}</Select.ItemText>
-                  <Select.ItemIndicator>✓</Select.ItemIndicator>
+                  <Select.ItemIndicator>
+                    <Check size={16} aria-hidden />
+                  </Select.ItemIndicator>
                 </Select.Item>
               ))}
             </Select.List>
@@ -65,12 +73,13 @@ export function FieldSelect<Value extends string>({
 }
 
 const selectStyles = stylex.create({
+  icon: {display: 'flex', marginLeft: 'auto'},
   selectTrigger: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.lg,
-    minWidth: 180,
+    gap: spacing.sm,
+    minWidth: 0,
     width: '100%',
   },
   selectPopup: {

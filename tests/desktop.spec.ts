@@ -20,7 +20,7 @@ function launchDesktop(directory: string) {
 async function expectInventoryCell(
   page: Page,
   name: string,
-  route: 'Home' | 'Scenery' = 'Home'
+  route: 'Library' | 'Scenery' = 'Library'
 ) {
   await page.getByRole('link', {name: route, exact: true}).click();
   await expect(page.getByRole('cell', {name, exact: true}).first()).toBeVisible();
@@ -107,9 +107,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
         };
       });
       const window = await launched.firstWindow();
-      await expect(window.getByRole('status')).toHaveText(
-        'Runtime ready. Database connected.'
-      );
+      await expect(window.getByRole('status')).toHaveText('Database connected');
       await window.reload();
       return launched;
     };
@@ -124,9 +122,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
         }
       });
       await expect(page.getByRole('heading', {name: 'Flightsim Things'})).toBeVisible();
-      await expect(page.getByRole('status')).toHaveText(
-        'Runtime ready. Database connected.'
-      );
+      await expect(page.getByRole('status')).toHaveText('Database connected');
       expect(
         await page.evaluate(() => ({
           require: typeof Reflect.get(window, 'require'),
@@ -160,14 +156,14 @@ test('desktop scans and persists simulator inventories through the isolated prel
         await page
           .getByRole('heading', {name: 'Flightsim Things'})
           .evaluate(element => getComputedStyle(element).fontSize)
-      ).toBe('16px');
+      ).toBe('18px');
       expect(
         await page.evaluate(async () => {
           const fonts = [
-            '400 13px "B612"',
-            '700 13px "B612"',
-            'italic 400 13px "B612"',
-            'italic 700 13px "B612"',
+            '400 13px "DM Sans Variable"',
+            '700 13px "DM Sans Variable"',
+            'italic 400 13px "DM Sans Variable"',
+            'italic 700 13px "DM Sans Variable"',
             '400 13px "Share Tech Mono"',
           ];
           return Promise.all(
@@ -184,7 +180,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
       ).toEqual([true, true, true, true, true]);
       await expect(page.getByRole('heading', {name: 'Flightsim Things'})).toHaveCSS(
         'font-family',
-        /^"?B612"?,/
+        /^"?DM Sans Variable"?,/
       );
       await page.evaluate(() => window.open('https://example.com'));
       expect(
@@ -200,7 +196,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(openAip.getByRole('button', {name: 'Enrich airports'})).toHaveCount(0);
       await expect(msfs2020.locator('label', {hasText: 'Community folder'})).toHaveCSS(
         'font-family',
-        /^"Share Tech Mono",/
+        /^"DM Sans Variable",/
       );
       await expect(msfs2020.getByLabel('Community folder')).toHaveCSS(
         'font-family',
@@ -208,8 +204,8 @@ test('desktop scans and persists simulator inventories through the isolated prel
       );
       await msfs2020.getByLabel('Community folder').fill(community2020);
       const savePath = msfs2020.getByRole('button', {name: 'Save path'});
-      await expect(savePath).toHaveCSS('font-family', /^B612,/);
-      await expect(savePath).toHaveCSS('background-color', 'rgb(38, 28, 193)');
+      await expect(savePath).toHaveCSS('font-family', /^"DM Sans Variable",/);
+      await expect(savePath).toHaveCSS('background-color', 'rgb(21, 92, 216)');
       await expect(savePath).toHaveCSS('border-top-width', '0px');
       await expect(savePath).toHaveCSS('box-shadow', 'none');
       await msfs2020.getByRole('button', {name: 'Save path'}).click();
@@ -218,7 +214,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(msfs2020.getByText('Scan complete. Found 1 addon.')).toBeVisible();
       await msfs2020.getByRole('button', {name: 'Scan warnings (1)'}).click();
       await expect(msfs2020.getByRole('listitem')).toContainText('broken-addon');
-      await expectInventoryCell(page, 'Desktop Aircraft');
+      await expectInventoryCell(page, 'Desktop Aircraft Desktop Test');
       await expectInventoryCell(page, 'sample-addon');
       await msfs2024.getByLabel('Packages or Community folder').fill(packages2024);
       await msfs2024.getByRole('button', {name: 'Save path'}).click();
@@ -235,16 +231,16 @@ test('desktop scans and persists simulator inventories through the isolated prel
       );
       await expect(page.getByRole('columnheader', {name: 'Code', exact: true})).toHaveCSS(
         'font-family',
-        /^"Share Tech Mono",/
+        /^"DM Sans Variable",/
       );
-      await page.getByRole('link', {name: 'Home', exact: true}).click();
+      await page.getByRole('link', {name: 'Library', exact: true}).click();
       await expect(
-        page.getByRole('cell', {name: 'Desktop Airport', exact: true})
-      ).toHaveCSS('font-family', /^"?B612"?,/);
+        page.getByRole('button', {name: 'Desktop Airport', exact: true})
+      ).toHaveCSS('font-family', /^"?DM Sans Variable"?,/);
       await expect(
         page
-          .getByRole('table', {name: 'MSFS 2024 Addons (3)'})
-          .locator('tbody tr td:first-child')
+          .getByRole('table', {name: 'MSFS 2024 Add-ons (3)'})
+          .locator('tbody tr td:first-child button')
       ).toHaveText(['Alpha scenery', 'Desktop Airport', 'Zulu scenery']);
       await page.getByRole('link', {name: 'Scenery', exact: true}).click();
       await expect(
@@ -291,7 +287,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
         )
       ).toBeVisible();
       await page.getByLabel('OpenAIP API key').fill('desktop-test-key');
-      await page.getByRole('link', {name: 'Home', exact: true}).click();
+      await page.getByRole('link', {name: 'Library', exact: true}).click();
       await page.getByRole('link', {name: 'Settings', exact: true}).click();
       await expect(page.getByLabel('OpenAIP API key')).toHaveValue('');
       await page.getByLabel('OpenAIP API key').fill('desktop-test-key');
@@ -391,9 +387,9 @@ test('desktop scans and persists simulator inventories through the isolated prel
       );
       await expect(msfs2020.getByText(/Last scan/)).toHaveCount(0);
       await expect(openAip.getByRole('group', {name: 'MSFS 2020'})).toHaveCount(0);
-      await page.getByRole('link', {name: 'Home', exact: true}).click();
+      await page.getByRole('link', {name: 'Library', exact: true}).click();
       await expect(
-        page.getByRole('cell', {name: 'Desktop Airport', exact: true})
+        page.getByRole('button', {name: 'Desktop Airport', exact: true})
       ).toBeVisible();
       await expect(msfs2020).toHaveCount(0);
       expect(
@@ -426,9 +422,9 @@ test('desktop scans and persists simulator inventories through the isolated prel
           .getByRole('region', {name: 'MSFS 2020', exact: true})
           .getByLabel('Community folder')
       ).toHaveValue(join(directory, 'missing'));
-      await reopened.getByRole('link', {name: 'Home', exact: true}).click();
+      await reopened.getByRole('link', {name: 'Library', exact: true}).click();
       await expect(
-        reopened.getByRole('cell', {name: 'Desktop Airport', exact: true})
+        reopened.getByRole('button', {name: 'Desktop Airport', exact: true})
       ).toBeVisible();
       await expect(
         reopened.getByRole('region', {name: 'MSFS 2020', exact: true})
@@ -503,9 +499,9 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(
         reopened2020.getByText('Scan complete. Found 0 addons.')
       ).toBeVisible();
-      await reopened.getByRole('link', {name: 'Home', exact: true}).click();
+      await reopened.getByRole('link', {name: 'Library', exact: true}).click();
       await expect(
-        reopened2020.getByText('No addons found in the last scan.')
+        reopened2020.getByText('No add-ons found in the last scan.')
       ).toBeVisible();
       await reopened.getByRole('link', {name: 'Settings', exact: true}).click();
       const reopened2024 = reopened.getByRole('region', {name: 'MSFS 2024', exact: true});
@@ -683,7 +679,11 @@ test('pilots can review a SimBrief plan and track flights across restarts', asyn
     await app.close();
     app = await launchDesktop(directory);
     const reopened = await app.firstWindow();
-    await reopened.getByRole('link', {name: 'Flights'}).click();
+    const summary = reopened.getByRole('region', {name: 'Flight summary'});
+    await expect(summary).toContainText('In flight');
+    await expect(summary).toContainText('ACA42A');
+    await expect(summary).toContainText('57 min');
+    await summary.getByRole('link', {name: 'Open flight log'}).click();
     await expect(
       reopened.getByRole('combobox', {name: 'Status for ACA42A'})
     ).toContainText('In flight');
@@ -726,6 +726,55 @@ test('pilots can review a SimBrief plan and track flights across restarts', asyn
     await expect(savedLog.getByRole('link', {name: 'KSEA'})).toBeVisible();
     await expect(savedLog.getByRole('link', {name: 'CYUL'})).toHaveCount(0);
     await expect(savedLog.getByText('CYYZ → CYUL')).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
+test('library filters scanned packages and links the chosen installation to scenery', async () => {
+  const app = await launchDesktop(test.info().outputPath('profile'));
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByRole('link', {name: 'Plan a flight'})).toBeVisible();
+    await expect(page.getByRole('link', {name: 'Open Settings'})).toBeVisible();
+    for (const simulator of ['msfs2020', 'msfs2024'] as const) {
+      await page.evaluate(
+        async ({simulator, path}) => {
+          await window.desktop!.saveCommunityPath(simulator, path);
+          await window.desktop!.scanAddons(simulator);
+        },
+        {simulator, path: resolve('fixtures/community', simulator)}
+      );
+    }
+    await page.reload();
+    await expect(page.getByRole('table')).toHaveCount(2);
+    await page.keyboard.press('/');
+    const search = page.getByRole('searchbox', {name: 'Search add-ons'});
+    await expect(search).toBeFocused();
+    await search.fill('ksea');
+    await expect(page.getByRole('button', {name: /Demo Seattle/})).toHaveCount(2);
+    await page.getByRole('combobox', {name: 'Simulator'}).click();
+    await page.getByRole('option', {name: 'MSFS 2024'}).click();
+    await expect(page.getByRole('table')).toHaveCount(1);
+    await page.getByRole('combobox', {name: 'Add-on type'}).click();
+    await page.getByRole('option', {name: 'Aircraft'}).click();
+    await expect(page.getByText('No matching add-ons.')).toBeVisible();
+    await page.getByRole('button', {name: 'Clear filters'}).click();
+    const table = page.getByRole('table', {name: 'MSFS 2024 Add-ons (6)'});
+    await table.getByRole('button', {name: 'Name', exact: true}).click();
+    await expect(table.locator('tbody tr').first()).toContainText(
+      'Demo Tokyo Haneda Airport'
+    );
+    const airport = table.getByRole('button', {name: /Demo Seattle/});
+    await airport.click();
+    const details = page.getByRole('dialog');
+    await expect(details).toContainText('2.0.0');
+    await expect(details).toContainText('demo-airport-ksea-seattle');
+    await page.keyboard.press('Escape');
+    await expect(airport).toBeFocused();
+    await airport.press('Enter');
+    await details.getByRole('link', {name: 'View KSEA in Scenery'}).click();
+    await expect(page.getByRole('heading', {name: /Scenery.*KSEA/})).toBeVisible();
   } finally {
     await app.close();
   }

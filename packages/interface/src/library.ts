@@ -1,5 +1,10 @@
 import {normalizeAirportCode} from '@flightsim-things/contract/flights';
-import type {Airport, SimulatorId, SimulatorInventory} from '@flightsim-things/contract';
+import type {
+  Addon,
+  Airport,
+  SimulatorId,
+  SimulatorInventory,
+} from '@flightsim-things/contract';
 
 export const simulatorLabel = (simulator: SimulatorId) =>
   simulator === 'msfs2020' ? 'MSFS 2020' : 'MSFS 2024';
@@ -55,3 +60,56 @@ export function flightAirports(scans: SimulatorInventory[]) {
 }
 
 export type FlightAirports = ReturnType<typeof flightAirports>;
+
+export function flightDuration(seconds: number) {
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours}h ${minutes % 60}m` : `${minutes} min`;
+}
+
+export type AddonType = 'Aircraft' | 'Airport' | 'Livery' | 'Scenery' | 'Other';
+export type LibraryRow = {
+  addon: Addon;
+  airports: Airport[];
+  type: AddonType;
+  search: string;
+};
+
+function category(addon: Addon, airports: Airport[]): AddonType {
+  if (airports.length) {
+    return 'Airport';
+  }
+  switch (addon.contentType?.toUpperCase()) {
+    case 'AIRCRAFT':
+      return 'Aircraft';
+    case 'LIVERY':
+      return 'Livery';
+    case 'SCENERY':
+      return 'Scenery';
+    default:
+      return 'Other';
+  }
+}
+
+export function prepareInventory(inventory: SimulatorInventory) {
+  const byFolder = Map.groupBy(inventory.airports, airport => airport.folderName);
+  const rows = inventory.addons
+    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .map((addon): LibraryRow => {
+      const airports = byFolder.get(addon.folderName) ?? [];
+      const type = category(addon, airports);
+      const search = [
+        addon.name,
+        addon.folderName,
+        addon.creator,
+        addon.version,
+        addon.contentType,
+        type,
+        ...airports.flatMap(a => [a.icaoCode, a.iataCode, a.name]),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return {addon, airports, type, search};
+    });
+  return {simulator: inventory.simulator, rows};
+}

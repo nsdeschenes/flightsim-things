@@ -25,6 +25,7 @@ test('desktop queries cache reads and publish mutations across routes while offl
           calls.health++;
           return {status: 'ready', database: 'connected'};
         },
+        getFlights: async () => [],
         getAddonLibrary: async () => {
           calls.library++;
           return structuredClone(library);
@@ -71,7 +72,7 @@ test('desktop queries cache reads and publish mutations across routes while offl
     });
   });
   await page.goto('http://127.0.0.1:5173');
-  await expect(page.getByRole('status')).toHaveText('Runtime ready. Database connected.');
+  await expect(page.getByRole('status')).toHaveText('Database connected');
   await expect(page.getByText(/Save your Packages or Community folder/)).toBeVisible();
   await expect(page.getByRole('region', {name: /^MSFS/})).toHaveCount(0);
   expect(
@@ -86,7 +87,7 @@ test('desktop queries cache reads and publish mutations across routes while offl
   await simulator.getByRole('textbox').fill('/Community');
   await simulator.getByRole('textbox').press('Enter');
   await expect(simulator.getByText('Package folder saved.')).toBeVisible();
-  await page.getByRole('link', {name: 'Home', exact: true}).click();
+  await page.getByRole('link', {name: 'Library', exact: true}).click();
   await expect(page.getByRole('region', {name: /^MSFS/})).toHaveCount(0);
   await page.getByRole('link', {name: 'Settings', exact: true}).click();
   await simulator.getByRole('button', {name: 'Scan addons'}).click();
@@ -156,6 +157,7 @@ test('path forms validate on submit and keep simulator drafts and pending action
     Object.assign(window, {
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
+        getFlights: async () => [],
         getAddonLibrary: async () => library,
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
@@ -221,6 +223,7 @@ test('session key clears on leaving Settings, survives failed mutations and enri
       enrichments,
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
+        getFlights: async () => [],
         getAddonLibrary: async () => library,
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
@@ -341,6 +344,7 @@ test('unavailable secure storage blocks saving while keeping session input', asy
       getSaveCalls: () => saves,
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
+        getFlights: async () => [],
         getAddonLibrary: async () => library,
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
@@ -379,6 +383,7 @@ test('library failures stay local while health and Settings remain available', a
     Object.assign(window, {
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
+        getFlights: async () => [],
         getAddonLibrary: async () => {
           throw new Error('Library unavailable');
         },
@@ -391,8 +396,10 @@ test('library failures stay local while health and Settings remain available', a
     });
   });
   await page.goto('http://127.0.0.1:5173');
-  await expect(page.getByRole('alert')).toHaveText('Could not load addon library.');
-  await expect(page.getByRole('status')).toHaveText('Runtime ready. Database connected.');
+  await expect(page.getByRole('alert')).toContainText(
+    'Could not load the add-on library.'
+  );
+  await expect(page.getByRole('status')).toHaveText('Database connected');
   await page.getByRole('link', {name: 'Settings', exact: true}).click();
   await expect(page.getByRole('alert')).toHaveText('Could not load addon library.');
   await page.getByLabel('OpenAIP API key', {exact: true}).fill('session-secret');

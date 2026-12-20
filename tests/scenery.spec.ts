@@ -187,9 +187,9 @@ test('scenery links filtered installations and map without moving the camera on 
   await page.mouse.move(resizedBox!.x + 120, resizedBox!.y + 110);
   // D3 ends wheel gestures after 150ms, even when a mouse drag has since started.
   await page.clock.runFor(200);
-  await page.getByRole('link', {name: 'Home', exact: true}).focus();
+  await page.getByRole('link', {name: 'Library', exact: true}).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', {name: 'Addons', exact: true})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Library', exact: true})).toBeVisible();
   expect(
     await page.evaluate(() => {
       const event = new Event('selectstart', {bubbles: true, cancelable: true});
