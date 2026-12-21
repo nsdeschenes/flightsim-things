@@ -1,5 +1,9 @@
 import {Progress} from '@base-ui/react/progress';
-import type {EnrichmentProgress, SimulatorId} from '@flightsim-things/contract';
+import type {
+  EnrichmentProgress,
+  EnrichmentSummary,
+  SimulatorId,
+} from '@flightsim-things/contract';
 import * as stylex from '@stylexjs/stylex';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {CircleAlert, CircleCheck, Clock, Plane, X} from 'lucide-react';
@@ -9,7 +13,6 @@ import {colors} from '../styles/colors.stylex';
 import {radii} from '../styles/radii.stylex';
 import {spacing} from '../styles/spacing.stylex';
 import {typography} from '../styles/typography.stylex';
-import {EnrichmentSummaryText} from './airport-enrichment';
 import {Button} from './button';
 
 export function EnrichmentNotices() {
@@ -36,7 +39,7 @@ function EnrichmentCard({simulator}: {simulator: SimulatorId}) {
     <section aria-label={`${label} airport enrichment`} {...stylex.props(styles.card)}>
       <div {...stylex.props(styles.header)}>
         <Icon size={18} aria-hidden {...stylex.props(styles.icon, color)} />
-        <strong {...stylex.props(styles.title)}>{label} · Airport enrichment</strong>
+        <strong {...stylex.props(styles.title)}>{label}</strong>
         {dismissible && (
           <Button
             type="button"
@@ -56,7 +59,7 @@ function EnrichmentCard({simulator}: {simulator: SimulatorId}) {
 function NoticeDetails({notice, label}: {notice: EnrichmentNotice; label: string}) {
   switch (notice.phase) {
     case 'waiting':
-      return <p>Waiting to start…</p>;
+      return <p>Waiting to enrich airports…</p>;
     case 'failed':
       return <p {...stylex.props(styles.error)}>{notice.message}</p>;
     case 'complete':
@@ -64,6 +67,24 @@ function NoticeDetails({notice, label}: {notice: EnrichmentNotice; label: string
     default:
       return <AirportProgress label={label} progress={notice.progress} />;
   }
+}
+
+const otherOutcomes = ['unmatched', 'ambiguous', 'skipped'] as const;
+
+function EnrichmentSummaryText({summary}: {summary: EnrichmentSummary}) {
+  const {enriched} = summary;
+  const details = otherOutcomes
+    .filter(outcome => summary[outcome] > 0)
+    .map(outcome => `${summary[outcome]} ${outcome}`)
+    .join(' · ');
+  return (
+    <div>
+      <p>
+        Updated {enriched} {enriched === 1 ? 'airport' : 'airports'}.
+      </p>
+      {details && <p>{details}</p>}
+    </div>
+  );
 }
 
 function AirportProgress({
@@ -93,27 +114,24 @@ function AirportProgress({
 
 const styles = stylex.create({
   stack: {
-    position: 'sticky',
-    bottom: spacing.lg,
-    alignSelf: 'flex-end',
-    marginTop: 'auto',
-    paddingTop: {default: spacing.lg, ':empty': 0},
-    width: 'min(320px, 100%)',
     display: 'grid',
+    position: {':empty': 'absolute'},
     gap: spacing.sm,
-    zIndex: 10,
-    pointerEvents: 'none',
+    gridColumn: '1 / -1',
+    '@media (max-width: 900px)': {
+      gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))',
+    },
   },
   card: {
     display: 'grid',
-    pointerEvents: 'auto',
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderRadius: radii.panel,
+    alignContent: 'start',
+    gap: spacing.xs,
+    padding: spacing.md,
+    borderRadius: radii.control,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
-    boxShadow: '0 6px 24px rgba(18, 41, 65, 0.14)',
+    boxShadow: '0 2px 8px rgba(18, 41, 65, 0.08)',
     color: colors.textMuted,
     fontSize: typography.small,
     overflowWrap: 'anywhere',

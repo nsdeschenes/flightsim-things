@@ -354,9 +354,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
         await expect(key).toHaveValue('');
       });
       await enrich2024.getByRole('button', {name: 'Enrich airports'}).click();
-      await expect(
-        enrich2024.getByText('Updated 1 airport.', {exact: false})
-      ).toBeVisible();
+      await expect(page.getByText('Updated 1 airport.', {exact: true})).toBeVisible();
       await page.getByRole('link', {name: 'Scenery', exact: true}).click();
       const map = page.getByTestId('scenery-map');
       await expect(map.locator('svg').first()).toBeVisible();
@@ -501,7 +499,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
         .getByRole('button', {name: 'Enrich airports'});
       await reopenedEnrich2024.click();
       await expect(
-        reopenedOpenAip.getByText('Updated 0 airports.', {exact: false})
+        reopened.getByText('Updated 0 airports.', {exact: true})
       ).toBeVisible();
       await reopenedOpenAip.getByRole('button', {name: 'Remove saved key'}).click();
       await expect(
