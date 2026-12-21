@@ -9,6 +9,9 @@ import type {
 export const simulatorLabel = (simulator: SimulatorId) =>
   simulator === 'msfs2020' ? 'MSFS 2020' : 'MSFS 2024';
 
+export const enrichmentControlId = (simulator: SimulatorId) =>
+  `enrich-airports-${simulator}`;
+
 export const hasCurrentScan = (
   inventory: SimulatorInventory
 ): inventory is SimulatorInventory & {

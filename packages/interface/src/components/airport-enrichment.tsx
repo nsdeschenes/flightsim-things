@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import {simulatorLabel} from '../library';
+import {enrichmentControlId, simulatorLabel} from '../library';
 import {enrichmentMutationOptions, enrichmentNoticeOptions} from '../queries';
 import {Button} from './button';
 import {Controls} from './controls';
@@ -36,7 +36,13 @@ export function AirportEnrichment({
     <div role="group" aria-label={label}>
       <Heading as="h3">{label}</Heading>
       <Controls>
-        <Button type="button" onClick={() => mutation.mutate()} disabled={disabled}>
+        <Button
+          id={enrichmentControlId(simulator)}
+          type="button"
+          onClick={() => mutation.mutate()}
+          disabled={disabled}
+          focusableWhenDisabled
+        >
           {enriching ? 'Enriching…' : 'Enrich airports'}
         </Button>
         <EnrichmentNoticeButton simulator={simulator} />

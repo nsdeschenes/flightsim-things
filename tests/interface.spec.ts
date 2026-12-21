@@ -371,14 +371,28 @@ test('narrow Settings windows can jump to the matching enrichment notice', async
   await viewError.press('Enter');
   await expect(failure).toBeFocused();
   await expect(failure).toBeInViewport({ratio: 1});
-  await failure.getByRole('button', {name: /Dismiss/}).click();
+  await page.keyboard.press('Tab');
+  await expect(failure.getByRole('button', {name: /Dismiss/})).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(viewError).toHaveCount(0);
+  await expect(second.getByRole('button', {name: 'Enrich airports'})).toBeFocused();
+  await expect(key).toHaveValue('session-secret');
 
-  await first.getByRole('button', {name: 'View result'}).click();
+  await key.clear();
+  await first.getByRole('button', {name: 'View result'}).press('Enter');
   const success = page.getByRole('region', {name: 'MSFS 2020 airport enrichment'});
   await expect(success).toBeFocused();
   await expect(success).toBeInViewport({ratio: 1});
-  await expect(key).toHaveValue('session-secret');
+  await page.keyboard.press('Tab');
+  await expect(success.getByRole('button', {name: /Dismiss/})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(success).toHaveCount(0);
+  const start = first.getByRole('button', {name: 'Enrich airports'});
+  await expect(start).toBeDisabled();
+  await expect(start).toBeFocused();
+  await expect(start).toBeInViewport({ratio: 1});
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => Reflect.get(window, 'enrichments'))).toHaveLength(2);
 });
 
 test('airport enrichment leaves the Scenery map interactive in a short window', async ({
@@ -472,6 +486,7 @@ test('session key clears on leaving Settings, survives failed mutations and enri
   await expect(page.locator('[aria-live="polite"]').filter({has: result})).toHaveCount(1);
   await page.getByRole('button', {name: 'Dismiss MSFS 2024 airport enrichment'}).click();
   await expect(result).toHaveCount(0);
+  await expect(second.getByRole('button', {name: 'Enrich airports'})).not.toBeFocused();
   await expect(key).toHaveValue(' session-secret ');
   await key.press('Enter');
   await expect(key).toBeDisabled();

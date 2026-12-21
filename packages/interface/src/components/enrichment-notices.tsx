@@ -7,7 +7,8 @@ import type {
 import * as stylex from '@stylexjs/stylex';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {CircleAlert, CircleCheck, Clock, Plane, X} from 'lucide-react';
-import {simulatorLabel} from '../library';
+import {useRef} from 'react';
+import {enrichmentControlId, simulatorLabel} from '../library';
 import {desktopQueries, enrichmentNoticeOptions, type EnrichmentNotice} from '../queries';
 import {colors} from '../styles/colors.stylex';
 import {controls} from '../styles/controls.stylex';
@@ -52,6 +53,7 @@ export function EnrichmentNotices() {
 }
 
 function EnrichmentCard({simulator}: {simulator: SimulatorId}) {
+  const returnToSettings = useRef(false);
   const queryClient = useQueryClient();
   const options = enrichmentNoticeOptions(simulator);
   const {data: notice} = useQuery(options);
@@ -64,6 +66,12 @@ function EnrichmentCard({simulator}: {simulator: SimulatorId}) {
     <section
       id={noticeId(simulator)}
       tabIndex={-1}
+      onFocus={({currentTarget, relatedTarget}) => {
+        if (!currentTarget.contains(relatedTarget)) {
+          returnToSettings.current =
+            relatedTarget?.getAttribute('aria-controls') === currentTarget.id;
+        }
+      }}
       aria-label={`${label} airport enrichment`}
       {...stylex.props(styles.card)}
     >
@@ -74,7 +82,12 @@ function EnrichmentCard({simulator}: {simulator: SimulatorId}) {
           <Button
             type="button"
             aria-label={`Dismiss ${label} airport enrichment`}
-            onClick={() => queryClient.setQueryData(options.queryKey, null)}
+            onClick={() => {
+              if (returnToSettings.current) {
+                document.getElementById(enrichmentControlId(simulator))?.focus();
+              }
+              queryClient.setQueryData(options.queryKey, null);
+            }}
             {...stylex.props(styles.dismiss)}
           >
             <X size={16} aria-hidden />
