@@ -1,5 +1,5 @@
 import {contextBridge, ipcRenderer} from 'electron';
-import {Schema} from 'effect';
+import {Option, Schema} from 'effect';
 
 import {
   addonLibraryChannel,
@@ -12,6 +12,8 @@ import {
   flightDraftSchema,
   addonLibrarySchema,
   enrichAirportsChannel,
+  enrichmentProgressChannel,
+  enrichmentProgressSchema,
   enrichmentResultSchema,
   openAipKeyStatusChannel,
   apiKeyStatusSchema,
@@ -40,6 +42,45 @@ function invoke<S extends Schema.ConstraintDecoder<unknown>>(
   return ipcRenderer.invoke(channel, ...args).then(Schema.decodeUnknownPromise(schema));
 }
 
+const decodeProgress = Schema.decodeUnknownOption(enrichmentProgressSchema);
+
+const enrichAirports: DesktopApi['enrichAirports'] = async (
+  simulator,
+  apiKey,
+  onProgress
+) => {
+  if (!onProgress) {
+    return invoke(enrichmentResultSchema, enrichAirportsChannel, simulator, apiKey);
+  }
+  const requestId = crypto.randomUUID();
+  const receive = (_event: Electron.IpcRendererEvent, id: unknown, data: unknown) => {
+    if (id === requestId) {
+      const progress = decodeProgress(data);
+      if (Option.isSome(progress)) {
+        onProgress(progress.value);
+      }
+    }
+  };
+  ipcRenderer.on(enrichmentProgressChannel, receive);
+  try {
+    return await invoke(
+      enrichmentResultSchema,
+      enrichAirportsChannel,
+      simulator,
+      apiKey,
+      requestId
+    );
+  } catch (error) {
+    const prefix = `Error invoking remote method '${enrichAirportsChannel}': `;
+    if (error instanceof Error && error.message.startsWith(prefix)) {
+      throw new Error(error.message.slice(prefix.length).replace(/^\w*Error: /, ''));
+    }
+    throw error;
+  } finally {
+    ipcRenderer.off(enrichmentProgressChannel, receive);
+  }
+};
+
 const desktop: DesktopApi = {
   getOpenAipKeyStatus: () => invoke(apiKeyStatusSchema, openAipKeyStatusChannel),
   saveOpenAipKey: key => invoke(apiKeyStatusSchema, saveOpenAipKeyChannel, key),
@@ -55,8 +96,7 @@ const desktop: DesktopApi = {
   saveCommunityPath: (simulator, path) =>
     invoke(simulatorInventorySchema, saveCommunityPathChannel, simulator, path),
   scanAddons: simulator => invoke(scanResultSchema, scanAddonsChannel, simulator),
-  enrichAirports: (simulator, apiKey) =>
-    invoke(enrichmentResultSchema, enrichAirportsChannel, simulator, apiKey),
+  enrichAirports,
   getFlights: () => invoke(flightsSchema, getFlightsChannel),
   addFlight: draft => invoke(flightSchema, addFlightChannel, draft),
   setFlightStatus: (id, status) =>

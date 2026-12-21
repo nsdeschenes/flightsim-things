@@ -16,6 +16,7 @@ export const addonLibraryChannel = 'addons:library';
 export const saveCommunityPathChannel = 'addons:save-community-path';
 export const scanAddonsChannel = 'addons:scan';
 export const enrichAirportsChannel = 'airports:enrich';
+export const enrichmentProgressChannel = 'airports:progress';
 export const openAipKeyStatusChannel = 'openaip:key-status';
 export const saveOpenAipKeyChannel = 'openaip:save-key';
 export const removeOpenAipKeyChannel = 'openaip:remove-key';
@@ -50,6 +51,12 @@ const airportSchema = createSelectSchema(airports, {
   simulator: simulatorIdSchema,
 }).mapFields(Struct.map(Schema.mutableKey));
 export type Airport = typeof airportSchema.Type;
+
+export const enrichmentProgressSchema = Schema.Struct({
+  checked: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  total: Schema.Int.check(Schema.isGreaterThan(0)),
+}).check(Schema.makeFilter(({checked, total}) => checked <= total));
+export type EnrichmentProgress = typeof enrichmentProgressSchema.Type;
 
 const enrichmentSummarySchema = Schema.Struct({
   airports: Schema.Number,
@@ -122,7 +129,11 @@ export interface DesktopApi {
   getAddonLibrary(): Promise<SimulatorInventory[]>;
   saveCommunityPath(simulator: SimulatorId, path: string): Promise<SimulatorInventory>;
   scanAddons(simulator: SimulatorId): Promise<ScanResult>;
-  enrichAirports(simulator: SimulatorId, apiKey?: string): Promise<EnrichmentResult>;
+  enrichAirports(
+    simulator: SimulatorId,
+    apiKey?: string,
+    onProgress?: (progress: EnrichmentProgress) => void
+  ): Promise<EnrichmentResult>;
   getFlights(): Promise<Flight[]>;
   addFlight(draft: FlightDraft): Promise<Flight>;
   setFlightStatus(id: number, status: FlightStatus): Promise<Flight>;

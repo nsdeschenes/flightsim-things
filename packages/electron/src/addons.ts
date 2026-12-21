@@ -8,6 +8,7 @@ import {simulators} from '@flightsim-things/contract';
 import type {
   Addon,
   Airport,
+  EnrichmentProgress,
   ScanResult,
   ScanWarning,
   SimulatorId,
@@ -305,7 +306,13 @@ export function createAddonLibrary(database: AddonDatabase) {
           return {inventory, warnings} satisfies ScanResult;
         }).pipe(Effect.uninterruptible)
       ),
-    enrichAirports: (simulator: SimulatorId, apiKey: string) =>
-      operations.withPermit(enrichInstalledAirports(database, simulator, apiKey)),
+    enrichAirports: (
+      simulator: SimulatorId,
+      apiKey: string,
+      onProgress?: (progress: EnrichmentProgress) => void
+    ) =>
+      operations.withPermit(
+        enrichInstalledAirports(database, simulator, apiKey, fetch, onProgress)
+      ),
   };
 }

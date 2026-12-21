@@ -14,6 +14,7 @@ import {
   setFlightStatusChannel,
   importSimBriefChannel,
   enrichAirportsChannel,
+  enrichmentProgressChannel,
   openAipKeyStatusChannel,
   saveOpenAipKeyChannel,
   removeOpenAipKeyChannel,
@@ -26,7 +27,7 @@ import {
   saveCommunityPathChannel,
   scanAddonsChannel,
 } from '@flightsim-things/contract';
-import type {RuntimeHealth} from '@flightsim-things/contract';
+import type {EnrichmentProgress, RuntimeHealth} from '@flightsim-things/contract';
 import {openDatabase} from '@flightsim-things/db';
 
 import {createAddonLibrary, parseCommunityPath, parseSimulator} from './addons.js';
@@ -48,6 +49,17 @@ if (demo) {
 const rendererUrl = development
   ? 'http://127.0.0.1:5173/'
   : new URL('./renderer/index.html', import.meta.url).href;
+
+function enrichmentReporter({senderFrame}: IpcMainInvokeEvent, requestId: unknown) {
+  if (!senderFrame || typeof requestId !== 'string') {
+    return;
+  }
+  return (progress: EnrichmentProgress) => {
+    if (!senderFrame.isDestroyed() && !senderFrame.detached) {
+      senderFrame.send(enrichmentProgressChannel, requestId, progress);
+    }
+  };
+}
 
 const application = Effect.scoped(
   Effect.gen(function* () {
@@ -191,8 +203,9 @@ const application = Effect.scoped(
     });
     ipcMain.handle(
       enrichAirportsChannel,
-      (event, simulator: unknown, apiKey: unknown) => {
+      (event, simulator: unknown, apiKey: unknown, requestId: unknown) => {
         assertTrustedSender(event);
+        const report = enrichmentReporter(event, requestId);
         return run(
           Effect.gen(function* () {
             const parsedSimulator = yield* validate(() => parseSimulator(simulator));
@@ -200,7 +213,7 @@ const application = Effect.scoped(
               apiKey === undefined
                 ? yield* openAipKey.load()
                 : yield* validate(() => parseApiKey('OpenAIP', apiKey));
-            return yield* library.enrichAirports(parsedSimulator, key);
+            return yield* library.enrichAirports(parsedSimulator, key, report);
           })
         );
       }
