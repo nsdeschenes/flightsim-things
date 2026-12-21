@@ -17,7 +17,14 @@ test('desktop queries cache reads and publish mutations across routes while offl
       addons: [],
       airports: [],
     }));
-    const calls = {health: 0, library: 0, key: 0, saves: 0};
+    const calls = {
+      health: 0,
+      library: 0,
+      openAip: 0,
+      openAi: 0,
+      preferences: 0,
+      saves: 0,
+    };
     Object.assign(window, {
       calls,
       desktop: {
@@ -30,12 +37,16 @@ test('desktop queries cache reads and publish mutations across routes while offl
           calls.library++;
           return structuredClone(library);
         },
-        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
-        getOpenAiPreferences: async () => ({
-          reasoningEffort: 'low',
-        }),
+        getOpenAiKeyStatus: async () => {
+          calls.openAi++;
+          return {saved: false, available: true};
+        },
+        getOpenAiPreferences: async () => {
+          calls.preferences++;
+          return {reasoningEffort: 'low'};
+        },
         getOpenAipKeyStatus: async () => {
-          calls.key++;
+          calls.openAip++;
           return {saved: false, available: true};
         },
         saveCommunityPath: async (simulator: string, path: string) => {
@@ -75,10 +86,22 @@ test('desktop queries cache reads and publish mutations across routes while offl
   await expect(page.getByRole('status')).toHaveText('Database connected');
   await expect(page.getByText(/Save your Packages or Community folder/)).toBeVisible();
   await expect(page.getByRole('region', {name: /^MSFS/})).toHaveCount(0);
-  expect(
-    await page.evaluate(() => (window as unknown as {calls: unknown}).calls)
-  ).toEqual({health: 1, library: 1, key: 0, saves: 0});
-  await page.getByRole('link', {name: 'Settings', exact: true}).click();
+  const calls = () => page.evaluate(() => Reflect.get(window, 'calls'));
+  expect(await calls()).toEqual({
+    health: 1,
+    library: 1,
+    openAip: 0,
+    openAi: 0,
+    preferences: 0,
+    saves: 0,
+  });
+  const settings = page.getByRole('link', {name: 'Settings', exact: true});
+  await settings.hover();
+  await expect
+    .poll(calls)
+    .toEqual({health: 1, library: 1, openAip: 1, openAi: 1, preferences: 1, saves: 0});
+  await expect(page.getByRole('heading', {name: 'Library', exact: true})).toBeVisible();
+  await settings.click();
   await context.setOffline(true);
   const simulator = page.getByRole('region', {name: 'MSFS 2020', exact: true});
   await simulator.getByRole('textbox').fill('bad');
@@ -127,9 +150,43 @@ test('desktop queries cache reads and publish mutations across routes while offl
   await expect(page.getByLabel('OpenAIP API key', {exact: true})).toHaveValue('');
   await openAipSettings(page).getByRole('button', {name: 'Remove saved key'}).click();
   await expect(openAipSettings(page).getByText('No API key is saved.')).toBeVisible();
-  expect(
-    await page.evaluate(() => (window as unknown as {calls: unknown}).calls)
-  ).toEqual({health: 1, library: 1, key: 1, saves: 2});
+  expect(await calls()).toEqual({
+    health: 1,
+    library: 1,
+    openAip: 1,
+    openAi: 1,
+    preferences: 1,
+    saves: 2,
+  });
+});
+
+test('focus starts the flight log read without blocking navigation', async ({page}) => {
+  const flights = Promise.withResolvers<[]>();
+  let reads = 0;
+  await page.exposeFunction('readFlights', () => {
+    reads++;
+    return flights.promise;
+  });
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      desktop: {
+        getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
+        getAddonLibrary: async () => [],
+        getFlights: Reflect.get(window, 'readFlights'),
+      },
+    });
+  });
+  await page.goto('http://127.0.0.1:5173/#/scenery');
+  await expect(page.getByRole('heading', {name: 'Scenery'})).toBeVisible();
+  expect(reads).toBe(0);
+  const link = page.getByRole('link', {name: 'Flights', exact: true});
+  await link.focus();
+  await expect.poll(() => reads).toBe(1);
+  await link.press('Enter');
+  await expect(page.getByText('Loading flights…')).toBeVisible();
+  flights.resolve([]);
+  await expect(page.getByText('No flights saved yet.')).toBeVisible();
+  expect(reads).toBe(1);
 });
 
 test('browser without the desktop bridge shows connection guidance', async ({page}) => {

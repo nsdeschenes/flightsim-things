@@ -12,14 +12,17 @@ import {FlightSummary} from '../components/flight-summary';
 import {FormField} from '../components/form-field';
 import {Heading} from '../components/heading';
 import {prepareInventory, simulatorLabel, type AddonType} from '../library';
-import {desktopQueries} from '../queries';
+import {desktopLoader, desktopQueries} from '../queries';
 import {colors} from '../styles/colors.stylex';
 import {feedbackStyles} from '../styles/feedback';
 import {radii} from '../styles/radii.stylex';
 import {spacing} from '../styles/spacing.stylex';
 import {typography} from '../styles/typography.stylex';
 
-export const Route = createFileRoute('/')({component: Library});
+export const Route = createFileRoute('/')({
+  loader: desktopLoader(client => [client.query(desktopQueries.flights)]),
+  component: Library,
+});
 
 const typeItems = {
   all: 'All types',

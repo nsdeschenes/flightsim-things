@@ -17,10 +17,17 @@ import {Heading} from '../components/heading';
 import {Section} from '../components/section';
 import {SimulatorSettings} from '../components/simulator-settings';
 import {AirportEnrichment} from '../components/airport-enrichment';
-import {apiKeys, apiKeyMutationOptions, desktopQueries} from '../queries';
+import {apiKeys, apiKeyMutationOptions, desktopLoader, desktopQueries} from '../queries';
 import {OpenAiPreferencesForm} from '../components/openai-preferences';
 
-export const Route = createFileRoute('/settings')({component: Settings});
+export const Route = createFileRoute('/settings')({
+  loader: desktopLoader(client => [
+    client.query(apiKeys.OpenAIP.status),
+    client.query(apiKeys.OpenAI.status),
+    client.query(desktopQueries.openAiPreferences),
+  ]),
+  component: Settings,
+});
 
 function Settings() {
   const inventories = useQuery(desktopQueries.library);

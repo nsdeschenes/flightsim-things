@@ -1,16 +1,22 @@
 import {NavigationMenu} from '@base-ui/react/navigation-menu';
 import * as stylex from '@stylexjs/stylex';
 import {useQuery} from '@tanstack/react-query';
-import {createRootRoute, Link, Outlet} from '@tanstack/react-router';
+import {createRootRouteWithContext, Link, Outlet} from '@tanstack/react-router';
 import {HardDrive, LibraryBig, Map, Plane, Settings} from 'lucide-react';
-import {desktopQueries} from '../queries';
+import {desktopLoader, desktopQueries, type RouterContext} from '../queries';
 import {colors} from '../styles/colors.stylex';
 import {controls} from '../styles/controls.stylex';
 import {radii} from '../styles/radii.stylex';
 import {spacing} from '../styles/spacing.stylex';
 import {typography} from '../styles/typography.stylex';
 
-export const Route = createRootRoute({component: App});
+export const Route = createRootRouteWithContext<RouterContext>()({
+  loader: desktopLoader(client => [
+    client.query(desktopQueries.health),
+    client.query(desktopQueries.library),
+  ]),
+  component: App,
+});
 
 const pages = [
   {to: '/', label: 'Library', icon: LibraryBig},

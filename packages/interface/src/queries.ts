@@ -13,6 +13,16 @@ import {
 } from '@tanstack/react-query';
 import {hasCurrentScan} from './library';
 
+export type RouterContext = {queryClient: QueryClient};
+
+export function desktopLoader(read: (client: QueryClient) => Promise<unknown>[]) {
+  return ({context}: {context: RouterContext}) => {
+    if (window.desktop) {
+      void Promise.allSettled(read(context.queryClient));
+    }
+  };
+}
+
 const library = queryOptions({
   queryKey: ['desktop', 'library'],
   queryFn: () => window.desktop!.getAddonLibrary(),
