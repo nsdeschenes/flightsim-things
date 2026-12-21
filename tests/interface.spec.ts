@@ -348,6 +348,39 @@ async function openEnrichmentSettings(page: Page) {
   return {key, openAip, first, second};
 }
 
+test('narrow Settings windows can jump to the matching enrichment notice', async ({
+  page,
+}) => {
+  await page.setViewportSize({width: 850, height: 550});
+  const {key, first, second} = await openEnrichmentSettings(page);
+  await key.fill('session-secret');
+  await second.getByRole('button', {name: 'Enrich airports'}).click();
+  await second.getByRole('button', {name: 'View progress'}).click();
+  await expect(page.getByText('1 of 2 airports checked')).toBeInViewport();
+  await first.getByRole('button', {name: 'Enrich airports'}).click();
+  await second.scrollIntoViewIfNeeded();
+  await page.evaluate(() =>
+    (window as unknown as {finishEnrichment: () => void}).finishEnrichment()
+  );
+
+  const failure = page.getByRole('region', {name: 'MSFS 2024 airport enrichment'});
+  await expect(failure).toContainText('Enrichment unavailable');
+  await expect(failure).not.toBeInViewport();
+  const viewError = second.getByRole('button', {name: 'View error'});
+  await expect(viewError).toBeInViewport();
+  await viewError.press('Enter');
+  await expect(failure).toBeFocused();
+  await expect(failure).toBeInViewport({ratio: 1});
+  await failure.getByRole('button', {name: /Dismiss/}).click();
+  await expect(viewError).toHaveCount(0);
+
+  await first.getByRole('button', {name: 'View result'}).click();
+  const success = page.getByRole('region', {name: 'MSFS 2020 airport enrichment'});
+  await expect(success).toBeFocused();
+  await expect(success).toBeInViewport({ratio: 1});
+  await expect(key).toHaveValue('session-secret');
+});
+
 test('airport enrichment leaves the Scenery map interactive in a short window', async ({
   page,
 }) => {

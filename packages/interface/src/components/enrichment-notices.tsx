@@ -10,10 +10,35 @@ import {CircleAlert, CircleCheck, Clock, Plane, X} from 'lucide-react';
 import {simulatorLabel} from '../library';
 import {desktopQueries, enrichmentNoticeOptions, type EnrichmentNotice} from '../queries';
 import {colors} from '../styles/colors.stylex';
+import {controls} from '../styles/controls.stylex';
 import {radii} from '../styles/radii.stylex';
 import {spacing} from '../styles/spacing.stylex';
 import {typography} from '../styles/typography.stylex';
 import {Button} from './button';
+
+function noticeId(simulator: SimulatorId) {
+  return `airport-enrichment-${simulator}`;
+}
+
+export function EnrichmentNoticeButton({simulator}: {simulator: SimulatorId}) {
+  const {data: action} = useQuery({
+    ...enrichmentNoticeOptions(simulator),
+    select: notice => notice && phases[notice.phase].action,
+  });
+  if (!action) {
+    return null;
+  }
+  const id = noticeId(simulator);
+  return (
+    <Button
+      type="button"
+      aria-controls={id}
+      onClick={() => document.getElementById(id)?.focus()}
+    >
+      {action}
+    </Button>
+  );
+}
 
 export function EnrichmentNotices() {
   const library = useQuery(desktopQueries.library);
@@ -36,7 +61,12 @@ function EnrichmentCard({simulator}: {simulator: SimulatorId}) {
   const label = simulatorLabel(simulator);
   const {Icon, color, dismissible} = phases[notice.phase];
   return (
-    <section aria-label={`${label} airport enrichment`} {...stylex.props(styles.card)}>
+    <section
+      id={noticeId(simulator)}
+      tabIndex={-1}
+      aria-label={`${label} airport enrichment`}
+      {...stylex.props(styles.card)}
+    >
       <div {...stylex.props(styles.header)}>
         <Icon size={18} aria-hidden {...stylex.props(styles.icon, color)} />
         <strong {...stylex.props(styles.title)}>{label}</strong>
@@ -130,6 +160,10 @@ const styles = stylex.create({
     borderRadius: radii.control,
     borderWidth: 1,
     borderColor: colors.border,
+    outlineColor: colors.focusRing,
+    outlineStyle: {default: 'none', ':focus': 'solid'},
+    outlineWidth: controls.focusWidth,
+    outlineOffset: controls.focusOffset,
     backgroundColor: colors.surface,
     boxShadow: '0 2px 8px rgba(18, 41, 65, 0.08)',
     color: colors.textMuted,
@@ -159,8 +193,28 @@ const styles = stylex.create({
 });
 
 const phases = {
-  waiting: {Icon: Clock, color: styles.active, dismissible: false},
-  checking: {Icon: Plane, color: styles.active, dismissible: false},
-  complete: {Icon: CircleCheck, color: styles.success, dismissible: true},
-  failed: {Icon: CircleAlert, color: styles.error, dismissible: true},
+  waiting: {
+    Icon: Clock,
+    color: styles.active,
+    dismissible: false,
+    action: 'View progress',
+  },
+  checking: {
+    Icon: Plane,
+    color: styles.active,
+    dismissible: false,
+    action: 'View progress',
+  },
+  complete: {
+    Icon: CircleCheck,
+    color: styles.success,
+    dismissible: true,
+    action: 'View result',
+  },
+  failed: {
+    Icon: CircleAlert,
+    color: styles.error,
+    dismissible: true,
+    action: 'View error',
+  },
 };

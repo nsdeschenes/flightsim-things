@@ -9,6 +9,7 @@ import {simulatorLabel} from '../library';
 import {enrichmentMutationOptions, enrichmentNoticeOptions} from '../queries';
 import {Button} from './button';
 import {Controls} from './controls';
+import {EnrichmentNoticeButton} from './enrichment-notices';
 import {Heading} from './heading';
 
 export function AirportEnrichment({
@@ -38,6 +39,7 @@ export function AirportEnrichment({
         <Button type="button" onClick={() => mutation.mutate()} disabled={disabled}>
           {enriching ? 'Enriching…' : 'Enrich airports'}
         </Button>
+        <EnrichmentNoticeButton simulator={simulator} />
         {enriching && <p>You can leave Settings while enrichment runs.</p>}
       </Controls>
     </div>
