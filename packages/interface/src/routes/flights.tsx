@@ -26,6 +26,7 @@ import {Section} from '../components/section';
 import {flightAirports, flightDuration, type FlightAirports} from '../library';
 import {
   addFlightOptions,
+  desktopLoader,
   desktopQueries,
   importSimBriefOptions,
   setFlightStatusOptions,
@@ -36,7 +37,10 @@ import {feedbackStyles} from '../styles/feedback';
 import {spacing} from '../styles/spacing.stylex';
 import {typography} from '../styles/typography.stylex';
 
-export const Route = createFileRoute('/flights')({component: Flights});
+export const Route = createFileRoute('/flights')({
+  loader: desktopLoader(client => [client.query(desktopQueries.flights)]),
+  component: Flights,
+});
 
 const emptyDraft: FlightDraft = {
   departure: '',
