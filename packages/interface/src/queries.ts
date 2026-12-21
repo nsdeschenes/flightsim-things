@@ -1,4 +1,6 @@
 import type {
+  EnrichmentProgress,
+  EnrichmentSummary,
   FlightDraft,
   FlightStatus,
   OpenAiPreferences,
@@ -8,6 +10,7 @@ import type {
 import {
   mutationOptions,
   queryOptions,
+  skipToken,
   type MutationFunction,
   type QueryClient,
 } from '@tanstack/react-query';
@@ -116,6 +119,46 @@ export const simulatorMutationOptions = <
     mutationFn,
     onSuccess: result => updateLibraryInventory(queryClient, result.inventory),
   });
+
+export type EnrichmentNotice =
+  | {phase: 'waiting'}
+  | {phase: 'checking'; progress: EnrichmentProgress}
+  | {phase: 'complete'; summary: EnrichmentSummary}
+  | {phase: 'failed'; message: string};
+
+export function enrichmentNoticeOptions(simulator: SimulatorId) {
+  return queryOptions<EnrichmentNotice | null>({
+    queryKey: ['desktop', 'enrichment', simulator],
+    queryFn: skipToken,
+    initialData: null,
+  });
+}
+
+export function enrichmentMutationOptions(
+  queryClient: QueryClient,
+  simulator: SimulatorId,
+  apiKey?: string
+) {
+  const {queryKey} = enrichmentNoticeOptions(simulator);
+  const notify = (notice: EnrichmentNotice) => {
+    queryClient.setQueryData(queryKey, notice);
+  };
+  return mutationOptions({
+    ...simulatorMutationOptions(queryClient, simulator, () =>
+      window.desktop!.enrichAirports(simulator, apiKey, progress =>
+        notify({phase: 'checking', progress})
+      )
+    ),
+    onMutate: () => notify({phase: 'waiting'}),
+    onSettled: (result, error) => {
+      if (result) {
+        notify({phase: 'complete', summary: result.summary});
+      } else if (error) {
+        notify({phase: 'failed', message: error.message});
+      }
+    },
+  });
+}
 
 async function updateLibraryInventory(
   queryClient: QueryClient,

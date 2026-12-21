@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex';
 import {useQuery} from '@tanstack/react-query';
 import {createRootRouteWithContext, Link, Outlet} from '@tanstack/react-router';
 import {HardDrive, LibraryBig, Map, Plane, Settings} from 'lucide-react';
+import {EnrichmentNotices} from '../components/enrichment-notices';
 import {desktopLoader, desktopQueries, type RouterContext} from '../queries';
 import {colors} from '../styles/colors.stylex';
 import {controls} from '../styles/controls.stylex';
@@ -80,6 +81,7 @@ function App() {
         <div {...stylex.props(styles.content)}>
           <Outlet />
         </div>
+        <EnrichmentNotices />
       </main>
     </div>
   );
@@ -206,11 +208,13 @@ const styles = stylex.create({
     '@media (max-width: 480px)': {gridColumn: 1, gridRow: 2, justifyContent: 'start'},
   },
   workspace: {
+    display: 'flex',
+    flexDirection: 'column',
     minWidth: 0,
     paddingBlock: 30,
     paddingInline: 'clamp(24px, 3.3vw, 64px)',
     '@media (max-width: 700px)': {padding: spacing.lg},
     backgroundColor: colors.workspace,
   },
-  content: {maxWidth: 1440, marginInline: 'auto'},
+  content: {width: '100%', maxWidth: 1440, marginInline: 'auto'},
 });
