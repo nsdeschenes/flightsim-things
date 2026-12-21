@@ -261,9 +261,7 @@ test('path forms validate on submit and keep simulator drafts and pending action
   await expect(second.getByRole('button', {name: 'Scan addons'})).toBeDisabled();
 });
 
-test('session key clears on leaving Settings, survives failed mutations and enrichment, then clears on success', async ({
-  page,
-}) => {
+async function openEnrichmentSettings(page: Page) {
   await page.addInitScript(() => {
     const library = ['msfs2020', 'msfs2024'].map(simulator => ({
       simulator,
@@ -271,33 +269,57 @@ test('session key clears on leaving Settings, survives failed mutations and enri
       scannedPath: '/Community',
       scannedAt: '2026-12-06',
       addons: [],
-      airports: [{folderName: 'airport', sourceKey: 'airport', icaoCode: 'CYUL'}],
+      airports: [
+        {
+          folderName: 'airport',
+          sourceKey: 'YBBN',
+          icaoCode: 'YBBN',
+          name: 'Brisbane',
+          longitude: 153.12,
+          latitude: -27.38,
+        },
+        {folderName: 'airport', sourceKey: 'CYVR', icaoCode: 'CYVR'},
+      ],
     }));
     let saveAttempts = 0;
     let removeAttempts = 0;
+    const reads = {library: 0, flights: 0};
     const enrichments: {simulator: string; key?: string}[] = [];
+    const lookup = Promise.withResolvers<void>();
     Object.assign(window, {
+      reads,
       enrichments,
+      finishEnrichment: lookup.resolve,
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
-        getFlights: async () => [],
-        getAddonLibrary: async () => library,
+        getFlights: async () => {
+          reads.flights++;
+          return [];
+        },
+        getAddonLibrary: async () => {
+          reads.library++;
+          return library;
+        },
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
           reasoningEffort: 'low',
         }),
         getOpenAipKeyStatus: async () => ({saved: false, available: true}),
-        enrichAirports: async (simulator: string, key?: string) => {
+        enrichAirports: async (
+          simulator: string,
+          key?: string,
+          onProgress?: (progress: {checked: number; total: number}) => void
+        ) => {
           enrichments.push({simulator, key});
           if (enrichments.length === 1) {
-            await new Promise<void>(resolve =>
-              Object.assign(window, {finishEnrichment: resolve})
-            );
+            onProgress?.({checked: 1, total: 2});
+            await lookup.promise;
             throw new Error('Enrichment unavailable');
           }
+          await lookup.promise;
           return {
             inventory: library.find(item => item.simulator === simulator),
-            summary: {enriched: 1, unmatched: 0, ambiguous: 0, skipped: 0},
+            summary: {airports: 2, enriched: 1, unmatched: 1, ambiguous: 0, skipped: 0},
           };
         },
         saveOpenAipKey: async () => {
@@ -323,6 +345,119 @@ test('session key clears on leaving Settings, survives failed mutations and enri
   const openAip = openAipSettings(page);
   const first = openAip.getByRole('group', {name: 'MSFS 2020', exact: true});
   const second = openAip.getByRole('group', {name: 'MSFS 2024', exact: true});
+  return {key, openAip, first, second};
+}
+
+test('narrow Settings windows can jump to the matching enrichment notice', async ({
+  page,
+}) => {
+  await page.setViewportSize({width: 850, height: 550});
+  const {key, first, second} = await openEnrichmentSettings(page);
+  await key.fill('session-secret');
+  await second.getByRole('button', {name: 'Enrich airports'}).click();
+  await second.getByRole('button', {name: 'View progress'}).click();
+  await expect(page.getByText('1 of 2 airports checked')).toBeInViewport();
+  await first.getByRole('button', {name: 'Enrich airports'}).click();
+  await second.scrollIntoViewIfNeeded();
+  await page.evaluate(() =>
+    (window as unknown as {finishEnrichment: () => void}).finishEnrichment()
+  );
+
+  const failure = page.getByRole('region', {name: 'MSFS 2024 airport enrichment'});
+  await expect(failure).toContainText('Enrichment unavailable');
+  await expect(failure).not.toBeInViewport();
+  const viewError = second.getByRole('button', {name: 'View error'});
+  await expect(viewError).toBeInViewport();
+  await viewError.press('Enter');
+  await expect(failure).toBeFocused();
+  await expect(failure).toBeInViewport({ratio: 1});
+  await page.keyboard.press('Tab');
+  await expect(failure.getByRole('button', {name: /Dismiss/})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(viewError).toHaveCount(0);
+  await expect(second.getByRole('button', {name: 'Enrich airports'})).toBeFocused();
+  await expect(key).toHaveValue('session-secret');
+
+  await key.clear();
+  await first.getByRole('button', {name: 'View result'}).press('Enter');
+  const success = page.getByRole('region', {name: 'MSFS 2020 airport enrichment'});
+  await expect(success).toBeFocused();
+  await expect(success).toBeInViewport({ratio: 1});
+  await page.keyboard.press('Tab');
+  await expect(success.getByRole('button', {name: /Dismiss/})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(success).toHaveCount(0);
+  const start = first.getByRole('button', {name: 'Enrich airports'});
+  await expect(start).toBeDisabled();
+  await expect(start).toBeFocused();
+  await expect(start).toBeInViewport({ratio: 1});
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => Reflect.get(window, 'enrichments'))).toHaveLength(2);
+});
+
+test('airport enrichment leaves the Scenery map interactive in a short window', async ({
+  page,
+}) => {
+  await page.setViewportSize({width: 1000, height: 600});
+  const {key, first} = await openEnrichmentSettings(page);
+  await key.fill('session-secret');
+  await first.getByRole('button', {name: 'Enrich airports'}).click();
+  await page.getByRole('link', {name: 'Scenery', exact: true}).click();
+  await expect(page.getByText('1 of 2 airports checked')).toBeInViewport();
+  const marker = page.getByTestId('airport-marker');
+  await expect(marker).toBeInViewport();
+  const box = (await marker.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(
+    page
+      .getByRole('region', {name: 'Installation details'})
+      .getByRole('heading', {name: 'Brisbane'})
+  ).toBeVisible();
+});
+
+test('airport progress and results stay separate across simulators and routes', async ({
+  page,
+}) => {
+  const {key, first, second} = await openEnrichmentSettings(page);
+  await key.fill('session-secret');
+  await first.getByRole('button', {name: 'Enrich airports'}).click();
+  await second.getByRole('button', {name: 'Enrich airports'}).click();
+  const flights = page.getByRole('link', {name: 'Flights', exact: true});
+  const reads = () => page.evaluate(() => Reflect.get(window, 'reads'));
+  await flights.focus();
+  await expect.poll(reads).toEqual({library: 1, flights: 1});
+  await flights.press('Enter');
+  await expect(page.getByRole('heading', {name: 'Flights', exact: true})).toBeVisible();
+
+  const active = page.getByRole('region', {name: 'MSFS 2020 airport enrichment'});
+  const queued = page.getByRole('region', {name: 'MSFS 2024 airport enrichment'});
+  await expect(active).toContainText('1 of 2 airports checked');
+  await expect(active.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
+  await expect(queued).toContainText('Waiting to enrich airports');
+  await page.evaluate(() =>
+    (window as unknown as {finishEnrichment: () => void}).finishEnrichment()
+  );
+  await expect(active).toContainText('Enrichment unavailable');
+  await expect(queued).toContainText('Updated 1 airport.');
+  await expect(queued).toContainText('1 unmatched');
+  await queued.getByRole('button', {name: /Dismiss/}).click();
+  await expect(queued).toBeHidden();
+  await expect(active).toBeVisible();
+
+  await page.getByRole('link', {name: 'Settings', exact: true}).click();
+  await expect(key).toHaveValue('');
+  expect(await reads()).toEqual({library: 1, flights: 1});
+  expect(await page.evaluate(() => Reflect.get(window, 'enrichments'))).toHaveLength(2);
+  await key.fill('replacement-secret');
+  await first.getByRole('button', {name: 'Enrich airports'}).click();
+  await expect(active).toContainText('Updated 1 airport.');
+  await expect(active).not.toContainText('Enrichment unavailable');
+});
+
+test('session key clears on leaving Settings, survives failed mutations and enrichment, then clears on success', async ({
+  page,
+}) => {
+  const {key, openAip, first, second} = await openEnrichmentSettings(page);
   await expect(first.getByRole('button', {name: 'Enrich airports'})).toBeDisabled();
   await key.fill('  ');
   await key.evaluate(input => input.closest('form')!.requestSubmit());
@@ -342,11 +477,16 @@ test('session key clears on leaving Settings, survives failed mutations and enri
   await page.evaluate(() =>
     (window as unknown as {finishEnrichment: () => void}).finishEnrichment()
   );
-  await expect(first.getByRole('alert')).toHaveText('Enrichment unavailable');
+  await expect(page.getByText('Enrichment unavailable', {exact: true})).toBeVisible();
   await expect(firstSetup.getByRole('button', {name: 'Scan addons'})).toBeEnabled();
   await expect(key).toHaveValue(' session-secret ');
   await second.getByRole('button', {name: 'Enrich airports'}).click();
-  await expect(second.getByText('Updated 1 airports.', {exact: false})).toBeVisible();
+  const result = page.getByText('Updated 1 airport.', {exact: true});
+  await expect(result).toBeVisible();
+  await expect(page.locator('[aria-live="polite"]').filter({has: result})).toHaveCount(1);
+  await page.getByRole('button', {name: 'Dismiss MSFS 2024 airport enrichment'}).click();
+  await expect(result).toHaveCount(0);
+  await expect(second.getByRole('button', {name: 'Enrich airports'})).not.toBeFocused();
   await expect(key).toHaveValue(' session-secret ');
   await key.press('Enter');
   await expect(key).toBeDisabled();
@@ -364,7 +504,7 @@ test('session key clears on leaving Settings, survives failed mutations and enri
   await expect(page.getByText('API key saved.', {exact: true})).toBeVisible();
   await expect(key).toHaveValue('');
   await first.getByRole('button', {name: 'Enrich airports'}).click();
-  await expect(first.getByText('Updated 1 airports.', {exact: false})).toBeVisible();
+  await expect(result).toBeVisible();
   await key.fill('unsaved-secret');
   await openAip.getByRole('button', {name: 'Remove saved key'}).click();
   await expect(page.getByText('Key removal failed')).toBeVisible();

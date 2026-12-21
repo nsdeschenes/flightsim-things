@@ -3,13 +3,14 @@ import {beforeEach, expect, test, vi} from 'vitest';
 import type {DesktopApi, SimulatorInventory} from '@flightsim-things/contract';
 
 const transport = vi.hoisted(() => ({
+  events: new (process.getBuiltinModule('node:events').EventEmitter)(),
   invoke: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   expose: vi.fn<(name: string, api: DesktopApi) => void>(),
 }));
 
 vi.mock('electron', () => ({
   contextBridge: {exposeInMainWorld: transport.expose},
-  ipcRenderer: {invoke: transport.invoke},
+  ipcRenderer: Object.assign(transport.events, {invoke: transport.invoke}),
 }));
 
 import './preload.js';
@@ -189,6 +190,35 @@ test.each(calls)('$name preserves Promise results and IPC arguments', async call
 test.each(calls)('$name rejects an invalid IPC response', async call => {
   transport.invoke.mockResolvedValueOnce(null);
   await expect(call.run(desktop)).rejects.toThrow();
+});
+
+test('delivers valid progress only to its request and stops on success or failure', async () => {
+  const first = vi.fn();
+  const second = vi.fn();
+  const result = {
+    inventory,
+    summary: {airports: 1, enriched: 1, unmatched: 0, ambiguous: 0, skipped: 0},
+  };
+  transport.invoke
+    .mockResolvedValueOnce(result)
+    .mockRejectedValueOnce(
+      new Error("Error invoking remote method 'airports:enrich': OpenAipError: Offline")
+    );
+  const success = desktop.enrichAirports('msfs2020', 'key', first);
+  const failure = desktop.enrichAirports('msfs2024', undefined, second);
+  const [a, b] = transport.invoke.mock.calls.map(args => args[3]);
+  const send = (id: unknown, checked: number) =>
+    transport.events.emit('airports:progress', {}, id, {checked, total: 2});
+  send(a, 0);
+  send(a, 3);
+  send(b, 0.5);
+  send(b, 1);
+  await expect(success).resolves.toEqual(result);
+  await expect(failure).rejects.toThrow(/^Offline$/);
+  send(a, 2);
+  send(b, 2);
+  expect(first).toHaveBeenCalledExactlyOnceWith({checked: 0, total: 2});
+  expect(second).toHaveBeenCalledExactlyOnceWith({checked: 1, total: 2});
 });
 
 test('rejects malformed nested airport data before exposing it to the renderer', async () => {

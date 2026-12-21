@@ -6,7 +6,7 @@ import {Effect, Exit, Fiber, Scope} from 'effect';
 
 import {expect, test} from 'vitest';
 
-import type {Airport} from '@flightsim-things/contract';
+import type {Airport, EnrichmentProgress} from '@flightsim-things/contract';
 import {openDatabase} from '@flightsim-things/db';
 
 import {createAddonLibrary} from './addons.js';
@@ -240,6 +240,38 @@ test('scans old scenery sources, groups paginated exact matches, and preserves e
     } finally {
       await Effect.runPromise(Scope.close(reopenedScope, Exit.void));
     }
+  } finally {
+    await f.dispose();
+  }
+});
+
+test('progress counts skipped airports and groups of installations, not response pages', async () => {
+  const f = await fixture();
+  try {
+    await f.seed([airport('BAD1'), airport('KAAA'), airport('KAAA', 'other')]);
+    const progress: EnrichmentProgress[] = [];
+    const request: Request = async url => {
+      const number = Number(url.searchParams.get('page'));
+      expect(progress).toEqual([{checked: 1, total: 3}]);
+      return json(
+        page([{icaoCode: number === 1 ? 'KZZZ' : 'KAAA', name: 'Airport'}], {
+          page: number,
+          limit: 1,
+          totalCount: 2,
+          totalPages: 2,
+        })
+      );
+    };
+    const result = await Effect.runPromise(
+      enrichInstalledAirports(f.database, 'msfs2020', key, request, value =>
+        progress.push(value)
+      )
+    );
+    expect(progress).toEqual([
+      {checked: 1, total: 3},
+      {checked: 3, total: 3},
+    ]);
+    expect(result.summary.enriched).toBe(2);
   } finally {
     await f.dispose();
   }

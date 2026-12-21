@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex';
 import {useQuery} from '@tanstack/react-query';
 import {createRootRouteWithContext, Link, Outlet} from '@tanstack/react-router';
 import {HardDrive, LibraryBig, Map, Plane, Settings} from 'lucide-react';
+import {EnrichmentNotices} from '../components/enrichment-notices';
 import {desktopLoader, desktopQueries, type RouterContext} from '../queries';
 import {colors} from '../styles/colors.stylex';
 import {controls} from '../styles/controls.stylex';
@@ -71,6 +72,7 @@ function App() {
             ))}
           </NavigationMenu.List>
         </NavigationMenu.Root>
+        <EnrichmentNotices />
         <p role="status" {...stylex.props(styles.status)}>
           <HardDrive size={16} aria-hidden {...stylex.props(styles.icon)} />
           {status}

@@ -189,12 +189,14 @@ function EnrichmentSettings({
   status: ApiKeyStatus | undefined;
 }) {
   const inventories = useQuery(desktopQueries.scannedLibrary);
+  const draftKey = apiKey.trim() ? apiKey : undefined;
+  const canUseSavedKey = status?.saved && status.available;
   return inventories.data?.map(inventory => (
     <AirportEnrichment
       key={`${inventory.simulator}/${inventory.scannedAt}`}
-      inventory={inventory}
-      apiKey={apiKey}
-      canUseSavedKey={Boolean(status?.saved && status.available)}
+      simulator={inventory.simulator}
+      draftKey={draftKey}
+      unavailable={(!draftKey && !canUseSavedKey) || inventory.airports.length === 0}
     />
   ));
 }

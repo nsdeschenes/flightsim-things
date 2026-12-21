@@ -256,9 +256,11 @@ test('desktop scans and persists simulator inventories through the isolated prel
         page.getByRole('heading', {name: 'Scenery', exact: true})
       ).toBeVisible();
       await page.getByRole('link', {name: 'Settings', exact: true}).click();
-      await app.evaluate(() => {
-        globalThis.fetch = async () =>
-          new Response(
+      const finishLookup = await app.evaluateHandle(() => {
+        const lookup = Promise.withResolvers<void>();
+        globalThis.fetch = async () => {
+          await lookup.promise;
+          return new Response(
             JSON.stringify({
               items: [
                 {
@@ -276,6 +278,8 @@ test('desktop scans and persists simulator inventories through the isolated prel
             }),
             {status: 200}
           );
+        };
+        return lookup.resolve;
       });
       await app.evaluate(({safeStorage}) => {
         safeStorage.isEncryptionAvailable = () => false;
@@ -306,10 +310,32 @@ test('desktop scans and persists simulator inventories through the isolated prel
         await openAi.getByRole('button', {name: 'Save preferences'}).click();
         await expect(openAi.getByText('Preferences saved.')).toBeVisible();
       });
-      await enrich2024.getByRole('button', {name: 'Enrich airports'}).click();
-      await expect(
-        enrich2024.getByText('Updated 1 airports.', {exact: false})
-      ).toBeVisible();
+      await test.step('Leave Settings during enrichment and see the new airport in Scenery', async () => {
+        const notice = page.getByRole('region', {name: 'MSFS 2024 airport enrichment'});
+        await enrich2024.getByRole('button', {name: 'Enrich airports'}).click();
+        await expect(notice.getByRole('progressbar')).toHaveAttribute(
+          'aria-valuenow',
+          '0'
+        );
+        await page.getByRole('link', {name: 'Scenery', exact: true}).click();
+        await expect(notice).toContainText('0 of 1');
+        await expect(
+          page.getByRole('button', {name: 'Scanned airport', exact: true})
+        ).toBeVisible();
+        await page.getByRole('link', {name: 'Settings', exact: true}).click();
+        await expect(page.getByLabel('OpenAIP API key')).toHaveValue('');
+        await expect(enrich2024.getByRole('button', {name: 'Enriching…'})).toBeDisabled();
+        await expect(msfs2024.getByRole('button', {name: 'Scan addons'})).toBeDisabled();
+        await page.getByRole('link', {name: 'Scenery', exact: true}).click();
+        await finishLookup.evaluate(resolve => resolve());
+        await expect(
+          page.getByRole('button', {name: 'Enriched airport', exact: true})
+        ).toBeVisible();
+        await expect(notice).toContainText('Updated 1 airport.');
+        await notice.getByRole('button', {name: /dismiss/i}).click();
+        await expect(notice).toBeHidden();
+        await page.getByRole('link', {name: 'Settings', exact: true}).click();
+      });
       await app.evaluate(({safeStorage}) => {
         safeStorage.isEncryptionAvailable = () => true;
       });
@@ -328,9 +354,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
         await expect(key).toHaveValue('');
       });
       await enrich2024.getByRole('button', {name: 'Enrich airports'}).click();
-      await expect(
-        enrich2024.getByText('Updated 1 airports.', {exact: false})
-      ).toBeVisible();
+      await expect(page.getByText('Updated 1 airport.', {exact: true})).toBeVisible();
       await page.getByRole('link', {name: 'Scenery', exact: true}).click();
       const map = page.getByTestId('scenery-map');
       await expect(map.locator('svg').first()).toBeVisible();
@@ -475,7 +499,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
         .getByRole('button', {name: 'Enrich airports'});
       await reopenedEnrich2024.click();
       await expect(
-        reopened.getByText('Updated 0 airports.', {exact: false})
+        reopened.getByText('Updated 0 airports.', {exact: true})
       ).toBeVisible();
       await reopenedOpenAip.getByRole('button', {name: 'Remove saved key'}).click();
       await expect(

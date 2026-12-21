@@ -1,104 +1,53 @@
-import type {EnrichmentSummary, SimulatorInventory} from '@flightsim-things/contract';
-import * as stylex from '@stylexjs/stylex';
+import type {SimulatorId} from '@flightsim-things/contract';
 import {
   useIsMutating,
   useMutation,
+  useQuery,
   useQueryClient,
-  type UseMutationResult,
 } from '@tanstack/react-query';
-import {simulatorLabel} from '../library';
-import {simulatorMutationOptions} from '../queries';
-import {feedbackStyles} from '../styles/feedback';
-import {typography} from '../styles/typography.stylex';
+import {enrichmentControlId, simulatorLabel} from '../library';
+import {enrichmentMutationOptions, enrichmentNoticeOptions} from '../queries';
 import {Button} from './button';
 import {Controls} from './controls';
+import {EnrichmentNoticeButton} from './enrichment-notices';
 import {Heading} from './heading';
 
 export function AirportEnrichment({
-  inventory,
-  apiKey,
-  canUseSavedKey,
+  simulator,
+  draftKey,
+  unavailable,
 }: {
-  inventory: SimulatorInventory;
-  apiKey: string;
-  canUseSavedKey: boolean;
+  simulator: SimulatorId;
+  draftKey?: string;
+  unavailable: boolean;
 }) {
   const queryClient = useQueryClient();
-  const draftKey = apiKey.trim() ? apiKey : undefined;
-  const mutationOptions = simulatorMutationOptions(queryClient, inventory.simulator, () =>
-    window.desktop!.enrichAirports(inventory.simulator, draftKey)
-  );
+  const mutationOptions = enrichmentMutationOptions(queryClient, simulator, draftKey);
   const pendingMutations = useIsMutating({mutationKey: mutationOptions.mutationKey});
   const mutation = useMutation(mutationOptions);
-  const hasKey = Boolean(draftKey) || canUseSavedKey;
-  const unavailable = !hasKey || inventory.airports.length === 0;
-  const label = simulatorLabel(inventory.simulator);
+  const {data: enriching} = useQuery({
+    ...enrichmentNoticeOptions(simulator),
+    select: notice => notice?.phase === 'waiting' || notice?.phase === 'checking',
+  });
+  const disabled = pendingMutations > 0 || unavailable;
+  const label = simulatorLabel(simulator);
 
   return (
     <div role="group" aria-label={label}>
       <Heading as="h3">{label}</Heading>
-      <EnrichmentControls
-        mutation={mutation}
-        unavailable={unavailable}
-        pendingMutations={pendingMutations}
-      />
-      <EnrichmentFeedback mutation={mutation} />
+      <Controls>
+        <Button
+          id={enrichmentControlId(simulator)}
+          type="button"
+          onClick={() => mutation.mutate()}
+          disabled={disabled}
+          focusableWhenDisabled
+        >
+          {enriching ? 'Enriching…' : 'Enrich airports'}
+        </Button>
+        <EnrichmentNoticeButton simulator={simulator} />
+        {enriching && <p>You can leave Settings while enrichment runs.</p>}
+      </Controls>
     </div>
   );
 }
-
-type EnrichmentMutation = UseMutationResult<
-  {
-    inventory: SimulatorInventory;
-    summary: EnrichmentSummary;
-  },
-  Error,
-  void
->;
-
-function EnrichmentControls({
-  mutation,
-  unavailable,
-  pendingMutations,
-}: {
-  mutation: EnrichmentMutation;
-  unavailable: boolean;
-  pendingMutations: number;
-}) {
-  const disabled = mutation.isPending || pendingMutations > 0 || unavailable;
-  return (
-    <Controls>
-      <Button type="button" onClick={() => mutation.mutate()} disabled={disabled}>
-        {mutation.isPending ? 'Enriching…' : 'Enrich airports'}
-      </Button>
-    </Controls>
-  );
-}
-
-function EnrichmentFeedback({mutation}: {mutation: EnrichmentMutation}) {
-  return (
-    <div aria-live="polite">
-      {mutation.isSuccess && <EnrichmentResult summary={mutation.data.summary} />}
-      {mutation.isError && (
-        <p role="alert" {...stylex.props(feedbackStyles.alert)}>
-          {mutation.error.message}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function EnrichmentResult({summary}: {summary: EnrichmentSummary}) {
-  return (
-    <p>
-      Updated <span {...stylex.props(styles.data)}>{summary.enriched}</span> airports.
-      Unmatched <span {...stylex.props(styles.data)}>{summary.unmatched}</span>. Ambiguous{' '}
-      <span {...stylex.props(styles.data)}>{summary.ambiguous}</span>. Skipped{' '}
-      <span {...stylex.props(styles.data)}>{summary.skipped}</span>.
-    </p>
-  );
-}
-
-const styles = stylex.create({
-  data: {fontFamily: typography.mono},
-});

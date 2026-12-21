@@ -2,6 +2,7 @@ import {Effect} from 'effect';
 
 import type {
   Airport,
+  EnrichmentProgress,
   EnrichmentResult,
   EnrichmentSummary,
   SimulatorId,
@@ -338,7 +339,8 @@ export const enrichInstalledAirports = Effect.fn(function* (
   database: AddonDatabase,
   simulator: SimulatorId,
   key: unknown,
-  request: OpenAipRequest = fetch
+  request: OpenAipRequest = fetch,
+  onProgress?: (progress: EnrichmentProgress) => void
 ) {
   const apiKey = yield* validate(() => parseApiKey('OpenAIP', key));
   const inventory = yield* database.getInventory(simulator);
@@ -373,6 +375,8 @@ export const enrichInstalledAirports = Effect.fn(function* (
     }
   }
   const updates: AirportUpdate[] = [];
+  let checked = summary.skipped;
+  onProgress?.({checked, total: summary.airports});
   for (const group of groups.values()) {
     const result = yield* lookupAirport(group.lookup, apiKey, request);
     if (result.kind !== 'matched') {
@@ -384,6 +388,8 @@ export const enrichInstalledAirports = Effect.fn(function* (
         ...group.airports.map(airport => ({airport, metadata: result.metadata}))
       );
     }
+    checked += group.airports.length;
+    onProgress?.({checked, total: summary.airports});
   }
   if (updates.length) {
     summary.enriched = yield* database.applyAirportEnrichment(updates).pipe(
