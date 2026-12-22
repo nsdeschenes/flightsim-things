@@ -85,6 +85,38 @@ test('saves encrypted bytes, reloads across store instances, replaces and remove
   }
 });
 
+test.each(['OpenAIP', 'OpenAI'] as const)(
+  '%s key replacement and removal report committed changes even if availability checks fail',
+  async provider => {
+    const f = await fixture();
+    try {
+      const store = createApiKeyStore(provider, f.directory, f.encryption);
+      await Effect.runPromise(store.save(key));
+      const available = vi
+        .fn((): boolean => {
+          throw new Error('Status probe failed');
+        })
+        .mockReturnValueOnce(true);
+      const unreliable = createApiKeyStore(provider, f.directory, {
+        ...f.encryption,
+        available,
+      });
+      expect(await Effect.runPromise(unreliable.save('replacement'))).toEqual({
+        saved: true,
+        available: true,
+      });
+      expect(await Effect.runPromise(store.load())).toBe('replacement');
+      expect(await Effect.runPromise(unreliable.remove())).toEqual({
+        saved: false,
+        available: false,
+      });
+      expect((await Effect.runPromise(store.status())).saved).toBe(false);
+    } finally {
+      await rm(f.directory, {recursive: true, force: true});
+    }
+  }
+);
+
 test('serializes save, read, replacement, and removal in invocation order', async () => {
   const f = await fixture();
   try {

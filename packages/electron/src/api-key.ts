@@ -33,10 +33,13 @@ export function createApiKeyStore(
 
   const unavailable = () =>
     new KeyStoreError({message: 'Secure key storage is unavailable.'});
-  const requireEncryption = Effect.try({
+  const checkAvailability = Effect.try({
     try: () => encryption.available(),
     catch: unavailable,
-  }).pipe(Effect.filterOrFail(Boolean, unavailable));
+  });
+  const requireEncryption = checkAvailability.pipe(
+    Effect.filterOrFail(Boolean, unavailable)
+  );
 
   const status = Effect.gen(function* () {
     const saved = yield* Effect.tryPromise({
@@ -77,7 +80,7 @@ export function createApiKeyStore(
                 message: `Could not save the ${provider} key. Retry the operation.`,
               }),
           });
-          return yield* status;
+          return {saved: true, available: true} satisfies ApiKeyStatus;
         })
       ),
     load: () =>
@@ -106,6 +109,10 @@ export function createApiKeyStore(
     remove: () =>
       serialize(
         Effect.gen(function* () {
+          // Deletion works even when the encryption backend cannot report its status.
+          const available = yield* checkAvailability.pipe(
+            Effect.orElseSucceed(() => false)
+          );
           yield* Effect.tryPromise({
             try: () => rm(path, {force: true}),
             catch: () =>
@@ -113,7 +120,7 @@ export function createApiKeyStore(
                 message: `Could not remove the saved ${provider} key. Retry the operation.`,
               }),
           });
-          return yield* status;
+          return {saved: false, available} satisfies ApiKeyStatus;
         })
       ),
   };
