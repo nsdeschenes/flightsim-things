@@ -14,6 +14,44 @@ import {_electron as electron} from '@playwright/test';
 import {macSigning} from './mac-signing.mjs';
 import {installerIdentity, requireCommit} from './release-evidence.mjs';
 import {releaseTarget} from './release-targets.mjs';
+
+function verifyMacApp(path, requirement) {
+  execFileSync('codesign', ['--verify', '--deep', '--strict', path]);
+  execFileSync('codesign', ['--verify', `-R=${requirement}`, path]);
+}
+
+function macBuildVersion(path) {
+  return execFileSync(
+    'plutil',
+    ['-extract', 'CFBundleVersion', 'raw', join(path, 'Contents/Info.plist')],
+    {encoding: 'utf8'}
+  ).trim();
+}
+
+async function saveTestKey(previous, current, profile, requirement) {
+  verifyMacApp(previous, requirement);
+  assert.notEqual(macBuildVersion(previous), macBuildVersion(current));
+  const app = await electron.launch({
+    executablePath: join(previous, 'Contents/MacOS/Flightsim Things'),
+    args: [`--user-data-dir=${profile}`],
+    timeout: 30000,
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole('status').filter({hasText: 'Database connected'}).waitFor();
+    assert.equal(
+      await app.evaluate(({app}) => app.commandLine.hasSwitch('use-mock-keychain')),
+      false
+    );
+    assert.deepEqual(
+      await page.evaluate(() => window.desktop.saveOpenAipKey('ci-keychain-probe')),
+      {saved: true}
+    );
+  } finally {
+    await app.close();
+  }
+}
+
 rmSync('release/package-proof.json', {force: true});
 const commit = requireCommit(
   process.env.GITHUB_SHA ??
@@ -29,6 +67,8 @@ assert.equal(process.arch, target.arch, 'Run the package natively');
 assert.equal(process.platform, target.platform, 'Run the package on its target OS');
 const installer = installerIdentity(target.id);
 const directory = mkdtempSync(join(tmpdir(), 'flightsim-package-'));
+const profile = join(directory, 'profile');
+const previous = process.env.MACOS_PREVIOUS_APP;
 try {
   let appDirectory;
   let executablePath;
@@ -66,8 +106,11 @@ try {
     }
     const {requirement} = macSigning(process.env);
     if (requirement) {
-      execFileSync('codesign', ['--verify', '--deep', '--strict', appDirectory]);
-      execFileSync('codesign', ['--verify', `-R=${requirement}`, appDirectory]);
+      verifyMacApp(appDirectory, requirement);
+    }
+    if (previous) {
+      assert.ok(requirement, 'Require a pinned certificate for the Keychain test');
+      await saveTestKey(previous, appDirectory, profile, requirement);
     }
     resourcesDirectory = join(appDirectory, 'Contents/Resources');
     executablePath = join(appDirectory, 'Contents/MacOS/Flightsim Things');
@@ -102,7 +145,7 @@ try {
   const app = await electron.launch({
     executablePath,
     args: [
-      `--user-data-dir=${join(directory, 'profile')}`,
+      `--user-data-dir=${profile}`,
       ...(process.env.SMOKE_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
     ],
     timeout: 30000,
@@ -111,6 +154,22 @@ try {
     const page = await app.firstWindow();
     await page.getByRole('heading', {name: 'Flightsim Things'}).waitFor();
     await page.getByRole('status').filter({hasText: 'Database connected'}).waitFor();
+    if (previous) {
+      const matches = await app.evaluate(({app, safeStorage}) => {
+        const {readFileSync} = process.getBuiltinModule('node:fs');
+        const {join} = process.getBuiltinModule('node:path');
+        const encrypted = readFileSync(join(app.getPath('userData'), 'openaip-key.enc'));
+        return (
+          !app.commandLine.hasSwitch('use-mock-keychain') &&
+          safeStorage.decryptString(encrypted) === 'ci-keychain-probe'
+        );
+      });
+      assert.equal(
+        matches,
+        true,
+        'The second build must read the first build’s test key'
+      );
+    }
     assert.deepEqual(
       await page.evaluate(() => ({
         require: typeof Reflect.get(window, 'require'),

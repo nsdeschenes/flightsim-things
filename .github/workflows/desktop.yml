@@ -85,32 +85,24 @@ jobs:
         run: xvfb-run -a pnpm test:desktop
       - if: runner.os != 'Linux'
         run: pnpm test:desktop
-      - if: matrix.platform != 'darwin' || needs.targets.outputs.release != 'true'
+      - if: matrix.platform != 'darwin'
         run: pnpm package:desktop
+      - name: Sign two macOS builds with a disposable certificate
+        if: matrix.platform == 'darwin' && needs.targets.outputs.release != 'true'
+        id: test-signing
+        run: bash scripts/sign-macos-ci.sh --test
       - name: Sign the macOS release with the pinned certificate
         if: matrix.platform == 'darwin' && needs.targets.outputs.release == 'true'
         env:
           MACOS_CERT_SHA1: ${{ vars.MACOS_CERT_SHA1 }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          : "${CSC_LINK:?Set the base64-encoded signing certificate and private key}"
-          : "${CSC_KEY_PASSWORD:?Set the certificate password}"
-          cert="$RUNNER_TEMP/flightsim-signing.cer"
-          printf '%s' "$CSC_LINK" | /usr/bin/base64 -D |
-            /usr/bin/openssl pkcs12 -clcerts -nokeys -passin env:CSC_KEY_PASSWORD |
-            /usr/bin/openssl x509 -outform der -out "$cert"
-          actual=$(shasum -a 1 "$cert" | cut -d ' ' -f 1)
-          if [ "$actual" != "$(printf '%s' "$MACOS_CERT_SHA1" | tr '[:upper:]' '[:lower:]')" ]; then
-            echo 'Signing certificate does not match MACOS_CERT_SHA1' >&2
-            exit 1
-          fi
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$cert"
-          pnpm package:desktop
+        run: bash scripts/sign-macos-ci.sh --release
       - name: Launch the installed package natively
+        timeout-minutes: 5
         env:
-          MACOS_CERT_SHA1: ${{ env.MACOS_RELEASE == 'true' && vars.MACOS_CERT_SHA1 || '' }}
+          MACOS_CERT_SHA1: ${{ env.MACOS_RELEASE == 'true' && vars.MACOS_CERT_SHA1 || steps.test-signing.outputs.fingerprint }}
+          MACOS_PREVIOUS_APP: ${{ steps.test-signing.outputs.previous_app }}
           BUILD_COMMIT_FILE: ${{ runner.temp }}/build.commit
         run: |
           if [ "$RUNNER_OS" = Linux ]; then

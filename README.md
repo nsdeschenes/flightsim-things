@@ -283,12 +283,20 @@ trigger a warning or be blocked. The app is not notarized.
 3. To sign locally, export `MACOS_CERT_SHA1` with that fingerprint before running
    `pnpm package:macos` and `pnpm test:package`. The package test checks the signature,
    certificate, and bundle identifier on the app copied from the DMG.
+   Electron Builder selects by fingerprint but passes the certificate name to
+   `codesign`. If two certificates share a name, set `CSC_KEYCHAIN` to the absolute
+   path of a keychain containing only the intended signing identity. Check it with
+   `security find-identity -v -p codesigning "$CSC_KEYCHAIN"`.
 4. For releases, set the GitHub Actions repository variable `MACOS_CERT_SHA1` to
    the same fingerprint. In Keychain Access, export the identity and private key
    as a password-protected `.p12` file outside the checkout. Store the base64-encoded
    file in the `CSC_LINK` secret and the password in `CSC_KEY_PASSWORD`.
 
 Only the macOS release step receives the secrets. It checks the fingerprint before
-trusting the certificate for code signing on the temporary runner. Local packages
-without signing credentials use ad hoc signing. `pnpm dev` launches Electron
-directly and bypasses packaging.
+trusting the certificate for code signing on the temporary runner. Other macOS CI
+runs create a disposable identity and sign two different build numbers on the same
+runner. The first build saves a test key. The app copied from the second DMG must
+decrypt it without user input. Neither build uses the release credentials.
+
+Local packages without signing credentials use ad hoc signing. `pnpm dev` launches
+Electron directly and bypasses packaging.
