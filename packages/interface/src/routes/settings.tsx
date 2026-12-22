@@ -51,6 +51,17 @@ function Settings() {
 type KeyAction = 'save' | 'remove';
 type KeyMutation = UseMutationResult<ApiKeyStatus, Error, KeyAction>;
 
+function keyPermissions(
+  apiKey: string,
+  status: ApiKeyStatus | undefined,
+  disabled: boolean
+) {
+  return {
+    canSave: !disabled && Boolean(apiKey.trim()),
+    canRemove: !disabled && Boolean(status?.saved),
+  };
+}
+
 function KeySettings({provider}: {provider: ApiKeyProvider}) {
   const inputId = `${provider.toLowerCase()}-key`;
   const keyForm = useForm({
@@ -70,8 +81,7 @@ function KeySettings({provider}: {provider: ApiKeyProvider}) {
   );
   const status = savedKey.data;
   const inputDisabled = !window.desktop || keyMutation.isPending;
-  const canSave = !inputDisabled && Boolean(apiKey.trim());
-  const canRemove = !inputDisabled && Boolean(status?.saved);
+  const {canSave, canRemove} = keyPermissions(apiKey, status, inputDisabled);
 
   return (
     <Section aria-label={`${provider} settings`}>
