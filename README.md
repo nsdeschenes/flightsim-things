@@ -197,14 +197,17 @@ releases to be at least 24 hours old.
 ## CI and releases
 
 Desktop application reads the target matrix from `scripts/release-targets.json`.
-Linux ARM64, macOS ARM64, and Windows x64 each install dependencies natively, then
-run format, lint, type checks, and unit tests in separate jobs. Each target builds,
-runs desktop smoke, and proves the installed package in one native job. Caches include
-the target, OS, architecture, runtime, and dependency manifests. Native dependencies
-never cross operating systems. Windows caches the pnpm store and installs from the
-lockfile in each job to recreate native dependency links. Desktop smoke and package
-proof use the same local build, identified by its full SHA. PRs, manual acceptance
-runs, and main pushes without a merged release PR upload no artifacts.
+Linux ARM64, macOS ARM64, and Windows x64 each run one independent build job.
+Each job caches the pnpm store, installs dependencies from the lockfile, and runs
+unit tests. Only Linux runs the workspace format, lint, type, React Doctor, and
+Fallow checks. Each job builds the app, runs the desktop smoke test, packages the
+same build, and launches the installed app to verify it. The package proof records
+the full commit SHA.
+
+New commits to a PR cancel earlier automatic desktop and script checks for that PR.
+Reruns, pushes to `main`, and manual runs proceed independently. If GitHub cannot
+assign a runner, retry only the run for the latest commit on the PR. A rerun tests
+the original commit and can tie up a Mac even after a new push.
 
 The final acceptance jobs require every target's checks to pass. Staging requires
 exactly one installer and native smoke proof per target, all for the same SHA and
@@ -255,7 +258,7 @@ The package smoke check extracts the Debian installer, mounts the DMG and copies
 its app, or silently installs NSIS into a temporary directory. It verifies the
 package architecture and bundled MIT license, launches the installed executable,
 and checks database health through isolated IPC. Temporary installations are removed
-after the application closes. macOS uses the native `macos-15` ARM64 runner; Windows
+after the application closes. macOS uses the native `macos-26` ARM64 runner. Windows
 uses `windows-2025` x64. Intel macOS, Windows ARM64, and Windows 32-bit are not targets.
 The database driver remains unchanged.
 
