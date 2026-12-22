@@ -192,14 +192,15 @@ releases to be at least 24 hours old.
 ## CI and releases
 
 Desktop application reads the target matrix from `scripts/release-targets.json`.
-Linux ARM64, macOS ARM64, and Windows x64 each install dependencies natively, then
-run format, lint, type checks, and unit tests in separate jobs. Each target builds,
-runs desktop smoke, and proves the installed package in one native job. Caches include
-the target, OS, architecture, runtime, and dependency manifests. Native dependencies
-never cross operating systems. Windows caches the pnpm store and installs from the
-lockfile in each job to recreate native dependency links. Desktop smoke and package
-proof use the same local build, identified by its full SHA. PRs, manual acceptance
-runs, and main pushes without a merged release PR upload no artifacts.
+Linux ARM64, macOS ARM64, and Windows x64 each run one independent build job.
+Each job caches the pnpm store, installs dependencies from the lockfile, and runs
+unit tests. Only Linux runs the workspace format, lint, type, React Doctor, and
+Fallow checks. Each job builds the app, runs the desktop smoke test, packages the
+same build, and launches the installed app to verify it. The package proof records
+the full commit SHA.
+
+New commits to a PR cancel its previous desktop and script checks. Pushes to
+`main` and manual runs proceed independently.
 
 The final acceptance jobs require every target's checks to pass. Staging requires
 exactly one installer and native smoke proof per target, all for the same SHA and
