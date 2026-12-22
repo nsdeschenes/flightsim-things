@@ -199,8 +199,10 @@ Fallow checks. Each job builds the app, runs the desktop smoke test, packages th
 same build, and launches the installed app to verify it. The package proof records
 the full commit SHA.
 
-New commits to a PR cancel its previous desktop and script checks. Pushes to
-`main` and manual runs proceed independently.
+New commits to a PR cancel earlier automatic desktop and script checks for that PR.
+Reruns, pushes to `main`, and manual runs proceed independently. If GitHub cannot
+assign a runner, retry only the run for the latest commit on the PR. A rerun tests
+the original commit and can tie up a Mac even after a new push.
 
 The final acceptance jobs require every target's checks to pass. Staging requires
 exactly one installer and native smoke proof per target, all for the same SHA and
