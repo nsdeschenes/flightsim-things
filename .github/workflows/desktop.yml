@@ -8,6 +8,9 @@ permissions:
   contents: read
   actions: read
   pull-requests: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 defaults:
   run:
     shell: bash
@@ -37,95 +40,9 @@ jobs:
             jq -s --arg version "$VERSION" --arg sha "$GITHUB_SHA" --arg repository "$GITHUB_REPOSITORY" \
               'any(.[][]; .merged_at != null and .base.ref == "main" and .head.ref == "release/" + $version and .merge_commit_sha == $sha and .head.repo.full_name == $repository)')
           echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
-  install:
-    needs: targets
-    name: Install dependencies (${{ matrix.id }})
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: ${{ runner.os == 'Windows' && 'pnpm' || '' }}
-      - id: key
-        run: echo "value=workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.29.0-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        if: runner.os != 'Windows'
-        id: cache
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: ${{ steps.key.outputs.value }}
-      - if: runner.os == 'Windows' || steps.cache.outputs.cache-hit != 'true'
-        run: pnpm install --frozen-lockfile
-  checks:
-    name: Format, lint and type checks (${{ matrix.id }})
-    needs: [targets, install]
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: ${{ runner.os == 'Windows' && 'pnpm' || '' }}
-      - uses: actions/cache/restore@v4
-        if: runner.os != 'Windows'
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.29.0-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
-          fail-on-cache-miss: true
-      - name: Install locked dependencies with native Windows links
-        if: runner.os == 'Windows'
-        run: pnpm install --frozen-lockfile
-      - run: pnpm fmt:check
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - name: React Doctor
-        run: pnpm run doctor
-      - name: Fallow
-        env:
-          FALLOW_TELEMETRY_DISABLED: '1'
-        run: pnpm run fallow:check
-  unit-tests:
-    name: Unit tests (${{ matrix.id }})
-    needs: [targets, install]
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: ${{ runner.os == 'Windows' && 'pnpm' || '' }}
-      - uses: actions/cache/restore@v4
-        if: runner.os != 'Windows'
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.29.0-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
-          fail-on-cache-miss: true
-      - name: Install locked dependencies with native Windows links
-        if: runner.os == 'Windows'
-        run: pnpm install --frozen-lockfile
-      - run: pnpm test
   desktop:
     name: Build, desktop smoke and package proof (${{ matrix.id }})
-    needs: [targets, install]
+    needs: targets
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
@@ -136,18 +53,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: ${{ runner.os == 'Windows' && 'pnpm' || '' }}
-      - uses: actions/cache/restore@v4
-        if: runner.os != 'Windows'
-        with:
-          path: |
-            node_modules
-            packages/*/node_modules
-          key: workspace-v2-${{ matrix.id }}-${{ runner.os }}-${{ runner.arch }}-node24-pnpm12.29.0-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json') }}
-          fail-on-cache-miss: true
-      - name: Install locked dependencies with native Windows links
-        if: runner.os == 'Windows'
-        run: pnpm install --frozen-lockfile
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run static checks
+        if: runner.os == 'Linux'
+        env:
+          FALLOW_TELEMETRY_DISABLED: '1'
+        run: |
+          pnpm fmt:check
+          pnpm lint
+          pnpm typecheck
+          pnpm run doctor
+          pnpm run fallow:check
+      - run: pnpm test
       - name: Build the same-commit application
         run: |
           pnpm build
@@ -190,7 +108,7 @@ jobs:
           compression-level: 0
   acceptance:
     name: ${{ matrix.id }} build and acceptance
-    needs: [targets, install, checks, unit-tests, desktop]
+    needs: [targets, desktop]
     if: always() && needs.targets.result == 'success'
     strategy:
       fail-fast: false
