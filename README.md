@@ -247,7 +247,7 @@ The package smoke check extracts the Debian installer, mounts the DMG and copies
 its app, or silently installs NSIS into a temporary directory. It verifies the
 package architecture and bundled MIT license, launches the installed executable,
 and checks database health through isolated IPC. Temporary installations are removed
-after the application closes. macOS uses the native `macos-15` ARM64 runner; Windows
+after the application closes. macOS uses the native `macos-26` ARM64 runner. Windows
 uses `windows-2025` x64. Intel macOS, Windows ARM64, and Windows 32-bit are not targets.
 The database driver remains unchanged.
 
