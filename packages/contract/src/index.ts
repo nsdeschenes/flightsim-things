@@ -107,7 +107,6 @@ export type ApiKeyProvider = 'OpenAIP' | 'OpenAI';
 
 export const apiKeyStatusSchema = Schema.Struct({
   saved: Schema.Boolean,
-  available: Schema.Boolean,
 }).mapFields(Struct.map(Schema.mutableKey));
 export type ApiKeyStatus = typeof apiKeyStatusSchema.Type;
 

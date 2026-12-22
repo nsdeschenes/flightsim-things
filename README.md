@@ -118,6 +118,11 @@ In **Settings**, under **OpenAI**, enter your OpenAI API key and select **Save A
 The app encrypts the key on this device. To replace it, save a new key.
 **Remove saved key** leaves your reasoning effort and OpenAIP key intact.
 
+Settings checks whether each encrypted key file exists. Opening Settings or
+removing a key never reads or displays the saved OpenAI or OpenAIP key.
+On macOS, saving a key or using one to authenticate a request can prompt for
+Keychain access.
+
 The app uses GPT-6 Luna. Choose **Reasoning effort**, then select **Save preferences**.
 The default is **Low**. You can change the effort even if secure key storage is unavailable.
 

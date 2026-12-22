@@ -53,14 +53,7 @@ export function createApiKeyStore(
             )
       )
     );
-    const available = yield* Effect.try({
-      try: () => encryption.available(),
-      catch: () =>
-        new KeyStoreError({
-          message: `Could not check the saved ${provider} key. Retry the operation.`,
-        }),
-    });
-    return {saved, available} satisfies ApiKeyStatus;
+    return {saved} satisfies ApiKeyStatus;
   });
 
   return {
@@ -83,7 +76,6 @@ export function createApiKeyStore(
     load: () =>
       serialize(
         Effect.gen(function* () {
-          yield* requireEncryption;
           const readError = () =>
             new KeyStoreError({
               message: `Could not read the saved ${provider} key. Enter a key or save it again.`,
@@ -97,6 +89,7 @@ export function createApiKeyStore(
                   })
                 : readError(),
           });
+          yield* requireEncryption;
           return yield* Effect.try({
             try: () => parseApiKey(provider, encryption.decrypt(bytes)),
             catch: readError,

@@ -49,34 +49,22 @@ async function fixture() {
 test('saves encrypted bytes, reloads across store instances, replaces and removes the shared key', async () => {
   const f = await fixture();
   try {
-    expect(await Effect.runPromise(f.store.status())).toEqual({
-      saved: false,
-      available: true,
-    });
+    expect(await Effect.runPromise(f.store.status())).toEqual({saved: false});
     const save = f.store.save(key);
     expect(await readdir(f.directory)).toEqual([]);
-    expect(await Effect.runPromise(save)).toEqual({saved: true, available: true});
+    expect(await Effect.runPromise(save)).toEqual({saved: true});
     expect((await readFile(f.path)).includes(Buffer.from(key))).toBe(false);
     if (process.platform !== 'win32') {
       expect((await stat(f.path)).mode & 0o777).toBe(0o600);
     }
     const reopened = createApiKeyStore('OpenAIP', f.directory, f.encryption);
     expect(await Effect.runPromise(reopened.load())).toBe(key);
-    expect(await Effect.runPromise(reopened.status())).toEqual({
-      saved: true,
-      available: true,
-    });
+    expect(await Effect.runPromise(reopened.status())).toEqual({saved: true});
     await Effect.runPromise(reopened.save('replacement-key'));
     expect(await Effect.runPromise(f.store.load())).toBe('replacement-key');
     expect(await readdir(f.directory)).toEqual(['openaip-key.enc']);
-    expect(await Effect.runPromise(reopened.remove())).toEqual({
-      saved: false,
-      available: true,
-    });
-    expect(await Effect.runPromise(reopened.remove())).toEqual({
-      saved: false,
-      available: true,
-    });
+    expect(await Effect.runPromise(reopened.remove())).toEqual({saved: false});
+    expect(await Effect.runPromise(reopened.remove())).toEqual({saved: false});
     await expect(Effect.runPromise(reopened.load())).rejects.toThrow(
       'No OpenAIP key is saved'
     );
@@ -97,13 +85,37 @@ test('serializes save, read, replacement, and removal in invocation order', asyn
       Effect.runPromise(f.store.status()),
     ]);
     expect(results).toEqual([
-      {saved: true, available: true},
+      {saved: true},
       key,
-      {saved: true, available: true},
+      {saved: true},
       'replacement-key',
-      {saved: false, available: true},
-      {saved: false, available: true},
+      {saved: false},
+      {saved: false},
     ]);
+  } finally {
+    await rm(f.directory, {recursive: true, force: true});
+  }
+});
+
+test('checking and removing keys never accesses secure storage', async () => {
+  const f = await fixture();
+  try {
+    const unexpectedAccess = vi.fn(() => {
+      throw new Error('Unexpected secure storage access');
+    });
+    const store = createApiKeyStore('OpenAIP', f.directory, {
+      available: unexpectedAccess,
+      encrypt: unexpectedAccess,
+      decrypt: unexpectedAccess,
+    });
+    expect(await Effect.runPromise(store.status())).toEqual({saved: false});
+    await Effect.runPromise(f.store.save(key));
+    expect(await Effect.runPromise(store.status())).toEqual({saved: true});
+    expect(await Effect.runPromise(store.remove())).toEqual({saved: false});
+    await expect(Effect.runPromise(store.load())).rejects.toThrow(
+      'No OpenAIP key is saved'
+    );
+    expect(unexpectedAccess).not.toHaveBeenCalled();
   } finally {
     await rm(f.directory, {recursive: true, force: true});
   }
@@ -117,10 +129,7 @@ test('unavailable encryption cannot save or read but can remove an existing key'
       ...f.encryption,
       available: () => false,
     });
-    expect(await Effect.runPromise(unavailable.status())).toEqual({
-      saved: true,
-      available: false,
-    });
+    expect(await Effect.runPromise(unavailable.status())).toEqual({saved: true});
     await expect(Effect.runPromise(unavailable.save('replacement-key'))).rejects.toThrow(
       'Secure key storage is unavailable'
     );
@@ -128,10 +137,7 @@ test('unavailable encryption cannot save or read but can remove an existing key'
       'Secure key storage is unavailable'
     );
     expect(await Effect.runPromise(f.store.load())).toBe(key);
-    expect(await Effect.runPromise(unavailable.remove())).toEqual({
-      saved: false,
-      available: false,
-    });
+    expect(await Effect.runPromise(unavailable.remove())).toEqual({saved: false});
     await expect(Effect.runPromise(unavailable.save(key))).rejects.toThrow(
       'Secure key storage is unavailable'
     );
@@ -164,10 +170,7 @@ test('failed encryption and invalid keys preserve the old value without leaking 
     await expect(Effect.runPromise(f.store.load())).rejects.toThrow(
       'Could not read the saved OpenAIP key. Enter a key or save it again.'
     );
-    expect(await Effect.runPromise(f.store.remove())).toEqual({
-      saved: false,
-      available: true,
-    });
+    expect(await Effect.runPromise(f.store.remove())).toEqual({saved: false});
   } finally {
     await rm(f.directory, {recursive: true, force: true});
   }
@@ -220,10 +223,7 @@ test('OpenAI preferences persist independently of secure storage and reject inva
     await expect(Effect.runPromise(reopened.model())).rejects.toThrow(
       'Could not read OpenAI preferences.'
     );
-    expect(await Effect.runPromise(reopened.key.remove())).toEqual({
-      saved: false,
-      available: true,
-    });
+    expect(await Effect.runPromise(reopened.key.remove())).toEqual({saved: false});
   } finally {
     await rm(f.directory, {recursive: true, force: true});
   }

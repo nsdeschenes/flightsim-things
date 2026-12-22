@@ -69,12 +69,9 @@ function KeySettings({provider}: {provider: ApiKeyProvider}) {
     apiKeyMutationOptions(queryClient, provider, () => keyForm.getFieldValue('apiKey'))
   );
   const status = savedKey.data;
-  const {canSave, canRemove, inputDisabled} = keyPermissions(
-    provider,
-    apiKey,
-    keyMutation.isPending,
-    status
-  );
+  const inputDisabled = !window.desktop || keyMutation.isPending;
+  const canSave = !inputDisabled && Boolean(apiKey.trim());
+  const canRemove = !inputDisabled && Boolean(status?.saved);
 
   return (
     <Section aria-label={`${provider} settings`}>
@@ -127,7 +124,7 @@ function KeySettings({provider}: {provider: ApiKeyProvider}) {
           )}
         </keyForm.Field>
       </form>
-      <KeyHelp provider={provider} unavailable={status?.available === false} />
+      <KeyHelp provider={provider} />
       <KeyFeedback mutation={keyMutation} statusFailed={savedKey.isError} />
       {provider === 'OpenAIP' ? (
         <EnrichmentSettings apiKey={apiKey} status={status} />
@@ -153,31 +150,14 @@ function KeyStatus({
   );
 }
 
-function KeyHelp({
-  provider,
-  unavailable,
-}: {
-  provider: ApiKeyProvider;
-  unavailable: boolean;
-}) {
-  return (
-    <>
-      {provider === 'OpenAIP' ? (
-        <p>
-          Unsaved keys clear when you leave Settings. Leave the field empty to use the key
-          saved securely on this device.
-        </p>
-      ) : (
-        <p>The app uses GPT-6 Luna. Saving settings sends nothing to OpenAI.</p>
-      )}
-      {unavailable && (
-        <p>
-          {provider === 'OpenAIP'
-            ? 'Secure storage is unavailable. Enter a key to use while Settings is open.'
-            : 'Secure storage is unavailable. You can still change the reasoning effort.'}
-        </p>
-      )}
-    </>
+function KeyHelp({provider}: {provider: ApiKeyProvider}) {
+  return provider === 'OpenAIP' ? (
+    <p>
+      Unsaved keys clear when you leave Settings. Leave the field empty to use the key
+      saved securely on this device.
+    </p>
+  ) : (
+    <p>The app uses GPT-6 Luna. Saving settings sends nothing to OpenAI.</p>
   );
 }
 
@@ -190,31 +170,14 @@ function EnrichmentSettings({
 }) {
   const inventories = useQuery(desktopQueries.scannedLibrary);
   const draftKey = apiKey.trim() ? apiKey : undefined;
-  const canUseSavedKey = status?.saved && status.available;
   return inventories.data?.map(inventory => (
     <AirportEnrichment
       key={`${inventory.simulator}/${inventory.scannedAt}`}
       simulator={inventory.simulator}
       draftKey={draftKey}
-      unavailable={(!draftKey && !canUseSavedKey) || inventory.airports.length === 0}
+      unavailable={(!draftKey && !status?.saved) || inventory.airports.length === 0}
     />
   ));
-}
-
-function keyPermissions(
-  provider: ApiKeyProvider,
-  apiKey: string,
-  pending: boolean,
-  status: ApiKeyStatus = {saved: false, available: false}
-) {
-  if (pending) {
-    return {canSave: false, canRemove: false, inputDisabled: true};
-  }
-  return {
-    canSave: status.available && Boolean(apiKey.trim()),
-    canRemove: status.saved,
-    inputDisabled: provider === 'OpenAI' && !status.available,
-  };
 }
 
 function KeyActions({

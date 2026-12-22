@@ -14,7 +14,7 @@ import {missingFile, writeSettingsFile} from './settings-file.js';
 const decodePreferences = Schema.decodeUnknownSync(openAiPreferencesSchema);
 
 export function createOpenAi(directory: string, encryption: KeyEncryption) {
-  const key = createApiKeyStore('OpenAI', directory, encryption);
+  const {load, ...key} = createApiKeyStore('OpenAI', directory, encryption);
   const path = join(directory, 'openai.json');
   const operations = Semaphore.makeUnsafe(1);
   const preferences = () =>
@@ -56,8 +56,8 @@ export function createOpenAi(directory: string, encryption: KeyEncryption) {
       ),
     model: () =>
       Effect.gen(function* () {
-        const apiKey = yield* key.load();
         const {reasoningEffort} = yield* preferences();
+        const apiKey = yield* load();
         const [{createOpenAI}, {wrapLanguageModel, defaultSettingsMiddleware}] =
           yield* Effect.promise(() =>
             Promise.all([import('@ai-sdk/openai'), import('ai')])

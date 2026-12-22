@@ -51,11 +51,11 @@ test.beforeEach(async ({page}) => {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
         getAddonLibrary: async () => [inventory],
         getFlights: async () => [],
-        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiKeyStatus: async () => ({saved: false}),
         getOpenAiPreferences: async () => ({
           reasoningEffort: 'low',
         }),
-        getOpenAipKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAipKeyStatus: async () => ({saved: false}),
         saveCommunityPath: async (_simulator: string, path: string) => ({
           ...inventory,
           communityPath: path,

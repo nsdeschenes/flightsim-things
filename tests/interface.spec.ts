@@ -39,7 +39,7 @@ test('desktop queries cache reads and publish mutations across routes while offl
         },
         getOpenAiKeyStatus: async () => {
           calls.openAi++;
-          return {saved: false, available: true};
+          return {saved: false};
         },
         getOpenAiPreferences: async () => {
           calls.preferences++;
@@ -47,7 +47,7 @@ test('desktop queries cache reads and publish mutations across routes while offl
         },
         getOpenAipKeyStatus: async () => {
           calls.openAip++;
-          return {saved: false, available: true};
+          return {saved: false};
         },
         saveCommunityPath: async (simulator: string, path: string) => {
           calls.saves++;
@@ -77,8 +77,8 @@ test('desktop queries cache reads and publish mutations across routes while offl
             warnings: [{folderName: 'broken-addon', message: 'Invalid manifest'}],
           };
         },
-        saveOpenAipKey: async () => ({saved: true, available: true}),
-        removeOpenAipKey: async () => ({saved: false, available: true}),
+        saveOpenAipKey: async () => ({saved: true}),
+        removeOpenAipKey: async () => ({saved: false}),
       },
     });
   });
@@ -193,6 +193,8 @@ test('browser without the desktop bridge shows connection guidance', async ({pag
   await page.goto('http://127.0.0.1:5173');
   await expect(page.getByRole('status')).toHaveText('Open the desktop app to connect.');
   await page.getByRole('link', {name: 'Settings', exact: true}).click();
+  await expect(page.getByLabel('OpenAIP API key')).toBeDisabled();
+  await expect(page.getByLabel('OpenAI API key')).toBeDisabled();
   await expect(
     openAipSettings(page).getByRole('button', {name: 'Save API key', exact: true})
   ).toBeDisabled();
@@ -216,11 +218,11 @@ test('path forms validate on submit and keep simulator drafts and pending action
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
         getFlights: async () => [],
         getAddonLibrary: async () => library,
-        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiKeyStatus: async () => ({saved: false}),
         getOpenAiPreferences: async () => ({
           reasoningEffort: 'low',
         }),
-        getOpenAipKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAipKeyStatus: async () => ({saved: false}),
         saveCommunityPath: async (simulator: string, communityPath: string) => {
           await new Promise<void>(resolve =>
             Object.assign(window, {finishSave: resolve})
@@ -300,11 +302,11 @@ async function openEnrichmentSettings(page: Page) {
           reads.library++;
           return library;
         },
-        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiKeyStatus: async () => ({saved: false}),
         getOpenAiPreferences: async () => ({
           reasoningEffort: 'low',
         }),
-        getOpenAipKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAipKeyStatus: async () => ({saved: false}),
         enrichAirports: async (
           simulator: string,
           key?: string,
@@ -328,14 +330,14 @@ async function openEnrichmentSettings(page: Page) {
           if (saveAttempts === 1) {
             throw new Error('Key storage failed');
           }
-          return {saved: true, available: true};
+          return {saved: true};
         },
         removeOpenAipKey: async () => {
           removeAttempts++;
           if (removeAttempts === 1) {
             throw new Error('Key removal failed');
           }
-          return {saved: false, available: true};
+          return {saved: false};
         },
       },
     });
@@ -526,7 +528,6 @@ test('unavailable secure storage blocks saving while keeping session input', asy
   page,
 }) => {
   await page.addInitScript(() => {
-    let saves = 0;
     const library = [
       {
         simulator: 'msfs2020',
@@ -538,39 +539,33 @@ test('unavailable secure storage blocks saving while keeping session input', asy
       },
     ];
     Object.assign(window, {
-      getSaveCalls: () => saves,
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
         getFlights: async () => [],
         getAddonLibrary: async () => library,
-        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiKeyStatus: async () => ({saved: false}),
         getOpenAiPreferences: async () => ({
           reasoningEffort: 'low',
         }),
-        getOpenAipKeyStatus: async () => ({saved: true, available: false}),
+        getOpenAipKeyStatus: async () => ({saved: true}),
         saveOpenAipKey: async () => {
-          saves++;
+          throw new Error('Secure key storage is unavailable.');
         },
       },
     });
   });
   await page.goto('http://127.0.0.1:5173/#/settings');
   const key = page.getByLabel('OpenAIP API key', {exact: true});
-  await expect(
-    page.getByText('Secure storage is unavailable.', {exact: false})
-  ).toBeVisible();
+  const settings = openAipSettings(page);
+  await expect(settings.getByText('An OpenAIP API key is saved.')).toBeVisible();
+  await expect(key).toHaveValue('');
   await key.fill('session-secret');
-  await expect(
-    openAipSettings(page).getByRole('button', {name: 'Save API key', exact: true})
-  ).toBeDisabled();
-  await key.evaluate(input => input.closest('form')!.requestSubmit());
+  await settings.getByRole('button', {name: 'Save API key', exact: true}).click();
+  await expect(settings.getByRole('alert')).toHaveText(
+    'Secure key storage is unavailable.'
+  );
   await expect(key).toHaveValue('session-secret');
-  await expect(page.getByRole('button', {name: 'Enrich airports'})).toHaveCount(0);
-  expect(
-    await page.evaluate(() =>
-      (window as unknown as {getSaveCalls: () => number}).getSaveCalls()
-    )
-  ).toBe(0);
+  await expect(settings.getByRole('button', {name: 'Remove saved key'})).toBeEnabled();
 });
 
 test('library failures stay local while health and Settings remain available', async ({
@@ -584,11 +579,11 @@ test('library failures stay local while health and Settings remain available', a
         getAddonLibrary: async () => {
           throw new Error('Library unavailable');
         },
-        getOpenAiKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAiKeyStatus: async () => ({saved: false}),
         getOpenAiPreferences: async () => ({
           reasoningEffort: 'low',
         }),
-        getOpenAipKeyStatus: async () => ({saved: false, available: true}),
+        getOpenAipKeyStatus: async () => ({saved: false}),
       },
     });
   });

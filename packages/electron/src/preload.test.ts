@@ -100,37 +100,37 @@ const calls: Array<{
     name: 'getOpenAipKeyStatus',
     run: api => api.getOpenAipKeyStatus(),
     args: ['openaip:key-status'],
-    result: {saved: false, available: true},
+    result: {saved: false},
   },
   {
     name: 'saveOpenAipKey',
     run: api => api.saveOpenAipKey('key'),
     args: ['openaip:save-key', 'key'],
-    result: {saved: true, available: true},
+    result: {saved: true},
   },
   {
     name: 'removeOpenAipKey',
     run: api => api.removeOpenAipKey(),
     args: ['openaip:remove-key'],
-    result: {saved: false, available: true},
+    result: {saved: false},
   },
   {
     name: 'getOpenAiKeyStatus',
     run: api => api.getOpenAiKeyStatus(),
     args: ['openai:key-status'],
-    result: {saved: false, available: true},
+    result: {saved: false},
   },
   {
     name: 'saveOpenAiKey',
     run: api => api.saveOpenAiKey('key'),
     args: ['openai:save-key', 'key'],
-    result: {saved: true, available: true},
+    result: {saved: true},
   },
   {
     name: 'removeOpenAiKey',
     run: api => api.removeOpenAiKey(),
     args: ['openai:remove-key'],
-    result: {saved: false, available: true},
+    result: {saved: false},
   },
   {
     name: 'getOpenAiPreferences',
@@ -190,6 +190,12 @@ test.each(calls)('$name preserves Promise results and IPC arguments', async call
 test.each(calls)('$name rejects an invalid IPC response', async call => {
   transport.invoke.mockResolvedValueOnce(null);
   await expect(call.run(desktop)).rejects.toThrow();
+});
+
+test('only exposes the saved flag for API keys', async () => {
+  transport.invoke.mockResolvedValue({saved: true, apiKey: 'private-key'});
+  expect(await desktop.getOpenAipKeyStatus()).toEqual({saved: true});
+  expect(await desktop.getOpenAiKeyStatus()).toEqual({saved: true});
 });
 
 test('delivers valid progress only to its request and stops on success or failure', async () => {

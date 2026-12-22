@@ -27,6 +27,43 @@ async function expectInventoryCell(
   await page.getByRole('link', {name: 'Settings', exact: true}).click();
 }
 
+test('Settings shows and removes key records without accessing secure storage', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'flightsim-settings-'));
+  try {
+    await writeFile(join(directory, 'openai-key.enc'), 'unreadable encrypted bytes');
+    const app = await launchDesktop(directory);
+    try {
+      const accesses = await app.evaluateHandle(({safeStorage}) => {
+        const calls: string[] = [];
+        const unexpected = () => {
+          calls.push('secure storage');
+          throw new Error('Unexpected secure storage access');
+        };
+        safeStorage.isEncryptionAvailable = unexpected;
+        safeStorage.encryptString = unexpected;
+        safeStorage.decryptString = unexpected;
+        return calls;
+      });
+      const page = await app.firstWindow();
+      const settings = page.getByRole('link', {name: 'Settings', exact: true});
+      await settings.hover();
+      await settings.click();
+      const openAi = page.getByRole('region', {name: 'OpenAI settings'});
+      const openAip = page.getByRole('region', {name: 'OpenAIP settings'});
+      await expect(openAi.getByText('An OpenAI API key is saved.')).toBeVisible();
+      await expect(openAi.getByLabel('OpenAI API key')).toHaveValue('');
+      await expect(openAip.getByText('No API key is saved.')).toBeVisible();
+      await openAi.getByRole('button', {name: 'Remove saved key'}).click();
+      await expect(openAi.getByText('No API key is saved.')).toBeVisible();
+      expect(await accesses.jsonValue()).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('desktop scans and persists simulator inventories through the isolated preload', async () => {
   test.setTimeout(60_000);
   const directory = await mkdtemp(join(tmpdir(), 'flightsim-desktop-'));
@@ -285,22 +322,21 @@ test('desktop scans and persists simulator inventories through the isolated prel
         safeStorage.isEncryptionAvailable = () => false;
       });
       await page.reload();
-      await expect(
-        page.getByText(
-          'Secure storage is unavailable. Enter a key to use while Settings is open.'
-        )
-      ).toBeVisible();
       await page.getByLabel('OpenAIP API key').fill('desktop-test-key');
       await page.getByRole('link', {name: 'Library', exact: true}).click();
       await page.getByRole('link', {name: 'Settings', exact: true}).click();
       await expect(page.getByLabel('OpenAIP API key')).toHaveValue('');
       await page.getByLabel('OpenAIP API key').fill('desktop-test-key');
-      await expect(
-        openAip.getByRole('button', {name: 'Save API key', exact: true})
-      ).toBeDisabled();
+      await openAip.getByRole('button', {name: 'Save API key'}).click();
+      await expect(openAip.getByRole('alert')).toContainText(
+        'Secure key storage is unavailable.'
+      );
       await test.step('Save reasoning effort without secure key storage', async () => {
-        await expect(openAi.getByLabel('OpenAI API key')).toBeDisabled();
-        await expect(openAi.getByRole('button', {name: 'Save API key'})).toBeDisabled();
+        await openAi.getByLabel('OpenAI API key').fill('test-openai-key');
+        await openAi.getByRole('button', {name: 'Save API key'}).click();
+        await expect(openAi.getByRole('alert')).toContainText(
+          'Secure key storage is unavailable.'
+        );
         await expect(openAi.getByText(/GPT-6 Luna/)).toBeVisible();
         await expect(openAi.getByRole('combobox')).toHaveCount(1);
         const effort = openAi.getByRole('combobox', {name: 'Reasoning effort'});
