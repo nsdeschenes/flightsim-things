@@ -11,6 +11,7 @@ import {
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {_electron as electron} from '@playwright/test';
+import {keychainReader, withTestKeychain} from './mac-keychain.mjs';
 import {macSigning} from './mac-signing.mjs';
 import {installerIdentity, requireCommit} from './release-evidence.mjs';
 import {releaseTarget} from './release-targets.mjs';
@@ -28,28 +29,77 @@ function macBuildVersion(path) {
   ).trim();
 }
 
-async function saveTestKey(previous, current, profile, requirement) {
-  verifyMacApp(previous, requirement);
-  assert.notEqual(macBuildVersion(previous), macBuildVersion(current));
+async function runApp(executablePath, profile, check) {
   const app = await electron.launch({
-    executablePath: join(previous, 'Contents/MacOS/Flightsim Things'),
-    args: [`--user-data-dir=${profile}`],
+    executablePath,
+    args: [
+      `--user-data-dir=${profile}`,
+      ...(process.env.SMOKE_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
+    ],
     timeout: 30000,
   });
+  let timedOut = false;
+  const watchdog = setTimeout(() => {
+    timedOut = true;
+    console.error('Installed app stopped responding during the package smoke test');
+    app.process().kill('SIGKILL');
+  }, 60000);
   try {
     const page = await app.firstWindow();
+    await page.getByRole('heading', {name: 'Flightsim Things'}).waitFor();
     await page.getByRole('status').filter({hasText: 'Database connected'}).waitFor();
-    assert.equal(
-      await app.evaluate(({app}) => app.commandLine.hasSwitch('use-mock-keychain')),
-      false
-    );
-    assert.deepEqual(
-      await page.evaluate(() => window.desktop.saveOpenAipKey('ci-keychain-probe')),
-      {saved: true}
-    );
+    await checkIsolation(page);
+    await check?.(app, page);
   } finally {
-    await app.close();
+    await app.close().finally(() => clearTimeout(watchdog));
   }
+  assert.equal(timedOut, false, 'Installed app did not close within the time limit');
+}
+
+async function saveTestKey(app, page) {
+  assert.equal(
+    await app.evaluate(({app}) => app.commandLine.hasSwitch('use-mock-keychain')),
+    false
+  );
+  console.log('Saving a test key in the first signed build');
+  assert.deepEqual(
+    await page.evaluate(() => window.desktop.saveOpenAipKey('ci-keychain-probe')),
+    {saved: true}
+  );
+}
+
+async function readTestKey(app) {
+  console.log('Checking real Keychain decryption after relaunch');
+  const matches = await app.evaluate(({app, safeStorage}) => {
+    const {readFileSync} = process.getBuiltinModule('node:fs');
+    const {join} = process.getBuiltinModule('node:path');
+    const encrypted = readFileSync(join(app.getPath('userData'), 'openaip-key.enc'));
+    return (
+      !app.commandLine.hasSwitch('use-mock-keychain') &&
+      safeStorage.decryptString(encrypted) === 'ci-keychain-probe'
+    );
+  });
+  assert.equal(matches, true, 'The authorized build must read the persisted test key');
+}
+
+async function checkUpdatedSettings(page) {
+  console.log('Checking saved status and removal in the updated build');
+  await page.getByRole('link', {name: 'Settings', exact: true}).click();
+  const settings = page.getByRole('region', {name: 'OpenAIP settings'});
+  await settings.getByText('An OpenAIP API key is saved.').waitFor();
+  assert.equal(await settings.getByLabel('OpenAIP API key').inputValue(), '');
+  await settings.getByRole('button', {name: 'Remove saved key'}).click();
+  await settings.getByText('No API key is saved.').waitFor();
+}
+
+async function checkIsolation(page) {
+  assert.deepEqual(
+    await page.evaluate(() => ({
+      require: typeof Reflect.get(window, 'require'),
+      process: typeof Reflect.get(window, 'process'),
+    })),
+    {require: 'undefined', process: 'undefined'}
+  );
 }
 
 rmSync('release/package-proof.json', {force: true});
@@ -110,7 +160,8 @@ try {
     }
     if (previous) {
       assert.ok(requirement, 'Require a pinned certificate for the Keychain test');
-      await saveTestKey(previous, appDirectory, profile, requirement);
+      verifyMacApp(previous, requirement);
+      assert.notEqual(macBuildVersion(previous), macBuildVersion(appDirectory));
     }
     resourcesDirectory = join(appDirectory, 'Contents/Resources');
     executablePath = join(appDirectory, 'Contents/MacOS/Flightsim Things');
@@ -142,43 +193,27 @@ try {
     readFileSync(join(resourcesDirectory, 'LICENSE'), 'utf8'),
     readFileSync('LICENSE', 'utf8')
   );
-  const app = await electron.launch({
-    executablePath,
-    args: [
-      `--user-data-dir=${profile}`,
-      ...(process.env.SMOKE_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
-    ],
-    timeout: 30000,
-  });
-  try {
-    const page = await app.firstWindow();
-    await page.getByRole('heading', {name: 'Flightsim Things'}).waitFor();
-    await page.getByRole('status').filter({hasText: 'Database connected'}).waitFor();
-    if (previous) {
-      const matches = await app.evaluate(({app, safeStorage}) => {
-        const {readFileSync} = process.getBuiltinModule('node:fs');
-        const {join} = process.getBuiltinModule('node:path');
-        const encrypted = readFileSync(join(app.getPath('userData'), 'openaip-key.enc'));
-        return (
-          !app.commandLine.hasSwitch('use-mock-keychain') &&
-          safeStorage.decryptString(encrypted) === 'ci-keychain-probe'
+  if (target.platform === 'darwin' && previous) {
+    await withTestKeychain(directory, async keychain => {
+      const first = join(previous, 'Contents/MacOS/Flightsim Things');
+      await runApp(first, profile, saveTestKey);
+      const reader = keychainReader(keychain, previous, appDirectory);
+      if (reader === previous) {
+        console.log(
+          '::warning::Keychain access is tied to the first build. Updates may require approval to use saved keys.'
         );
+        await runApp(first, profile, readTestKey);
+      }
+      console.log('Launching the updated app from the DMG');
+      await runApp(executablePath, profile, async (app, page) => {
+        if (reader === appDirectory) {
+          await readTestKey(app);
+        }
+        await checkUpdatedSettings(page);
       });
-      assert.equal(
-        matches,
-        true,
-        'The second build must read the first build’s test key'
-      );
-    }
-    assert.deepEqual(
-      await page.evaluate(() => ({
-        require: typeof Reflect.get(window, 'require'),
-        process: typeof Reflect.get(window, 'process'),
-      })),
-      {require: 'undefined', process: 'undefined'}
-    );
-  } finally {
-    await app.close();
+    });
+  } else {
+    await runApp(executablePath, profile);
   }
   writeFileSync(
     'release/package-proof.json',

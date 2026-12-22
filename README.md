@@ -268,10 +268,13 @@ The package uses Electron's default icon until product artwork exists.
 
 ### Sign macOS builds
 
-Reuse one self-signed code signing certificate so Keychain can recognize the app
-across builds. You don't need an Apple Developer account. This identity does
-not establish publisher trust with Gatekeeper. Downloaded builds can still
-trigger a warning or be blocked. The app is not notarized.
+Reuse one self-signed code signing certificate to keep the same signer across
+builds without an Apple Developer account. [macOS can tie Keychain access to a
+specific build](https://github.com/apple-oss-distributions/Security/blob/main/securityd/src/clientid.cpp#L259-L274).
+After an update, saving or using a key can require approval again. Opening
+Settings and removing a key avoid Keychain access. Self-signing does not
+establish Gatekeeper trust or notarization. Downloaded builds can still
+trigger a warning or be blocked.
 
 1. On your Mac, open **Keychain Access > Certificate Assistant > Create a Certificate**.
    Name it **Flightsim Things**, choose **Self Signed Root** and **Code Signing**,
@@ -295,8 +298,12 @@ trigger a warning or be blocked. The app is not notarized.
 Only the macOS release step receives the secrets. It checks the fingerprint before
 trusting the certificate for code signing on the temporary runner. Other macOS CI
 runs create a disposable identity and sign two different build numbers on the same
-runner. The first build saves a test key. The app copied from the second DMG must
-decrypt it without user input. Neither build uses the release credentials.
+runner. The first build saves a test key using a temporary Keychain. The second
+build must decrypt it unless macOS restricts access to the first build's code
+hash. In that case, CI reports the restriction and relaunches the first build
+to verify decryption. The updated app must always show saved status with a
+blank input and remove the key without a prompt. Neither build uses release
+credentials.
 
 Local packages without signing credentials use ad hoc signing. `pnpm dev` launches
 Electron directly and bypasses packaging.
