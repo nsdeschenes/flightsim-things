@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
 
 export function macSigning(env) {
-  const team = env.APPLE_TEAM_ID;
-  if (!team && env.MACOS_RELEASE !== 'true' && !env.CSC_LINK && !env.CSC_KEY_PASSWORD) {
+  const identity = env.MACOS_CERT_SHA1?.toUpperCase();
+  if (
+    !identity &&
+    env.MACOS_RELEASE !== 'true' &&
+    !env.CSC_LINK &&
+    !env.CSC_KEY_PASSWORD
+  ) {
     return {identity: '-'};
   }
-  assert.match(team ?? '', /^[A-Z0-9]{10}$/, 'Set APPLE_TEAM_ID to the Apple Team ID');
+  assert.match(
+    identity ?? '',
+    /^[A-F0-9]{40}$/,
+    'Set MACOS_CERT_SHA1 to the 40-digit signing certificate fingerprint'
+  );
   return {
-    identity: `(${team})`,
-    requirement: [
-      'anchor apple generic',
-      'identifier "com.nsdeschenes.flightsimthings"',
-      'certificate 1[field.1.2.840.113635.100.6.2.6] exists',
-      'certificate leaf[field.1.2.840.113635.100.6.1.13] exists',
-      `certificate leaf[subject.OU] = "${team}"`,
-    ].join(' and '),
+    identity,
+    requirement: `identifier "com.nsdeschenes.flightsimthings" and certificate leaf = H"${identity}"`,
   };
 }

@@ -221,12 +221,8 @@ Craft 2.33.1 manages automatic versions and changelogs. Enable Actions write
 permissions and **Allow GitHub Actions to create and approve pull requests** in
 repository Settings > Actions > General. No additional release token is needed.
 
-Before merging a release PR, set the GitHub Actions repository variable
-`APPLE_TEAM_ID` to your 10-character Apple Developer Team ID. Export the Developer ID
-Application certificate and its private key as a password-protected `.p12` file.
-Store the base64-encoded file in the `CSC_LINK` secret and its password in
-`CSC_KEY_PASSWORD`. Only the macOS packaging step on the merged release commit
-receives those secrets. The release build fails if it cannot sign for that team.
+Before merging a release PR, [configure the macOS signing certificate](#sign-macos-builds).
+The release build fails if the certificate is missing or its fingerprint changes.
 
 1. Dispatch **Prepare release** from `main`, choosing `auto`, `major`, `minor`,
    `patch`, or a stable version without `v`.
@@ -263,14 +259,33 @@ after the application closes. macOS uses the native `macos-15` ARM64 runner; Win
 uses `windows-2025` x64. Intel macOS, Windows ARM64, and Windows 32-bit are not targets.
 The database driver remains unchanged.
 
-To sign local macOS builds with the same identity, install the Developer ID
-Application certificate and its private key in your login keychain. Export
-`APPLE_TEAM_ID` before running `pnpm package:macos` and `pnpm test:package`.
-The package test verifies the signature, team, and bundle identifier on the app
-copied from the DMG. Local builds without signing credentials use ad hoc signing.
-Pull request builds receive no signing credentials. `pnpm dev` launches Electron
-directly and bypasses packaging.
-
-macOS builds lack notarization. Windows installers have no publisher signature.
-Gatekeeper and Windows SmartScreen can warn or block downloaded applications.
+Windows installers have no publisher signature. Windows SmartScreen can warn or
+block downloaded applications.
 The package uses Electron's default icon until product artwork exists.
+
+### Sign macOS builds
+
+Reuse one self-signed code signing certificate so Keychain can recognize the app
+across builds. You don't need an Apple Developer account. This identity does
+not establish publisher trust with Gatekeeper. Downloaded builds can still
+trigger a warning or be blocked. The app is not notarized.
+
+1. On your Mac, open **Keychain Access > Certificate Assistant > Create a Certificate**.
+   Name it **Flightsim Things**, choose **Self Signed Root** and **Code Signing**,
+   and save it to your login keychain. Keep a secure backup of the certificate
+   and private key. A new certificate changes the app's signing identity.
+2. Run `security find-identity -v -p codesigning`. Copy the 40-character fingerprint
+   beside **Flightsim Things**. If the identity is missing, check that the certificate
+   has a private key and is trusted for code signing on the build Mac.
+3. To sign locally, export `MACOS_CERT_SHA1` with that fingerprint before running
+   `pnpm package:macos` and `pnpm test:package`. The package test checks the signature,
+   certificate, and bundle identifier on the app copied from the DMG.
+4. For releases, set the GitHub Actions repository variable `MACOS_CERT_SHA1` to
+   the same fingerprint. In Keychain Access, export the identity and private key
+   as a password-protected `.p12` file outside the checkout. Store the base64-encoded
+   file in the `CSC_LINK` secret and the password in `CSC_KEY_PASSWORD`.
+
+Only the macOS release step receives the secrets. It checks the fingerprint before
+trusting the certificate for code signing on the temporary runner. Local packages
+without signing credentials use ad hoc signing. `pnpm dev` launches Electron
+directly and bypasses packaging.
