@@ -24,7 +24,8 @@ mac:
   target: dmg
   artifactName: flightsim-things-${version}-macos-${arch}.${ext}
   category: public.app-category.utilities
-  identity: '-'
+  type: distribution
+  forceCodeSigning: true
   hardenedRuntime: false
   notarize: false
 win:

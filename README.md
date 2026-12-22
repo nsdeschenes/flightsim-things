@@ -221,6 +221,13 @@ Craft 2.33.1 manages automatic versions and changelogs. Enable Actions write
 permissions and **Allow GitHub Actions to create and approve pull requests** in
 repository Settings > Actions > General. No additional release token is needed.
 
+Before merging a release PR, set the GitHub Actions repository variable
+`APPLE_TEAM_ID` to your 10-character Apple Developer Team ID. Export the Developer ID
+Application certificate and its private key as a password-protected `.p12` file.
+Store the base64-encoded file in the `CSC_LINK` secret and its password in
+`CSC_KEY_PASSWORD`. Only the macOS packaging step on the merged release commit
+receives those secrets. The release build fails if it cannot sign for that team.
+
 1. Dispatch **Prepare release** from `main`, choosing `auto`, `major`, `minor`,
    `patch`, or a stable version without `v`.
 2. Review the generated `release/<version>` PR. Preparation dispatches Desktop
@@ -256,8 +263,14 @@ after the application closes. macOS uses the native `macos-15` ARM64 runner; Win
 uses `windows-2025` x64. Intel macOS, Windows ARM64, and Windows 32-bit are not targets.
 The database driver remains unchanged.
 
-Windows installers have no publisher signature. macOS uses ad hoc signing for
-Apple Silicon execution, without a Developer ID signature or notarization. No signing credentials are configured. Gatekeeper and
-Windows SmartScreen can warn or block downloaded applications. CI verifies the
-local packaged payload, not acceptance by these distribution trust services.
+To sign local macOS builds with the same identity, install the Developer ID
+Application certificate and its private key in your login keychain. Export
+`APPLE_TEAM_ID` before running `pnpm package:macos` and `pnpm test:package`.
+The package test verifies the signature, team, and bundle identifier on the app
+copied from the DMG. Local builds without signing credentials use ad hoc signing.
+Pull request builds receive no signing credentials. `pnpm dev` launches Electron
+directly and bypasses packaging.
+
+macOS builds lack notarization. Windows installers have no publisher signature.
+Gatekeeper and Windows SmartScreen can warn or block downloaded applications.
 The package uses Electron's default icon until product artwork exists.

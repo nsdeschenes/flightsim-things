@@ -11,6 +11,7 @@ import {
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {_electron as electron} from '@playwright/test';
+import {macSigning} from './mac-signing.mjs';
 import {installerIdentity, requireCommit} from './release-evidence.mjs';
 import {releaseTarget} from './release-targets.mjs';
 rmSync('release/package-proof.json', {force: true});
@@ -62,6 +63,11 @@ try {
       });
     } finally {
       execFileSync('hdiutil', ['detach', mount]);
+    }
+    const {requirement} = macSigning(process.env);
+    if (requirement) {
+      execFileSync('codesign', ['--verify', '--deep', '--strict', appDirectory]);
+      execFileSync('codesign', ['--verify', `-R=${requirement}`, appDirectory]);
     }
     resourcesDirectory = join(appDirectory, 'Contents/Resources');
     executablePath = join(appDirectory, 'Contents/MacOS/Flightsim Things');
