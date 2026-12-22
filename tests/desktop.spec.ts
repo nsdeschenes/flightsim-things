@@ -1,4 +1,4 @@
-import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, rm, stat, symlink, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -71,16 +71,22 @@ test('desktop scans and persists simulator inventories through the isolated prel
     const community2020 = join(directory, 'Community 2020');
     const packages2024 = join(directory, 'MSFS 2024 Packages');
     const community2024 = join(packages2024, 'Community');
-    for (const [community, title] of [
-      [community2020, 'Desktop Aircraft'],
-      [community2024, 'Desktop Airport'],
-    ]) {
-      await mkdir(join(community, 'sample-addon'), {recursive: true});
-      await writeFile(
-        join(community, 'sample-addon', 'manifest.json'),
-        JSON.stringify({title, creator: 'Desktop Test', package_version: '2.0.0'})
-      );
-    }
+    const aircraft = join(directory, 'Linked Aircraft');
+    await mkdir(aircraft);
+    await writeFile(
+      join(aircraft, 'manifest.json'),
+      JSON.stringify({
+        title: 'Desktop Aircraft',
+        creator: 'Desktop Test',
+        package_version: '2.0.0',
+      })
+    );
+    await mkdir(community2020);
+    await symlink(
+      aircraft,
+      join(community2020, 'sample-addon'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
     await mkdir(join(community2024, 'sample-addon', 'scenery'), {recursive: true});
     await writeFile(
       join(community2024, 'sample-addon', 'layout.json'),
@@ -380,6 +386,9 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await openAip.getByRole('button', {name: 'Save API key', exact: true}).click();
       await expect(openAip.getByText('API key saved.', {exact: true})).toBeVisible();
       await expect(page.getByLabel('OpenAIP API key')).toHaveValue('');
+      if (process.platform !== 'win32') {
+        expect((await stat(join(directory, 'openaip-key.enc'))).mode & 0o777).toBe(0o600);
+      }
       await test.step('Save a separate OpenAI key', async () => {
         await expect(openAi.getByText('No API key is saved.')).toBeVisible();
         const key = openAi.getByLabel('OpenAI API key');

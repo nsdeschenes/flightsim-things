@@ -196,13 +196,13 @@ releases to be at least 24 hours old.
 
 ## CI and releases
 
-Desktop application reads the target matrix from `scripts/release-targets.json`.
-Linux ARM64, macOS ARM64, and Windows x64 each run one independent build job.
-Each job caches the pnpm store, installs dependencies from the lockfile, and runs
-unit tests. Only Linux runs the workspace format, lint, type, React Doctor, and
-Fallow checks. Each job builds the app, runs the desktop smoke test, packages the
-same build, and launches the installed app to verify it. The package proof records
-the full commit SHA.
+The desktop workflow runs static checks and unit tests in parallel on separate
+Ubuntu x64 runners. The static checks cover formatting, linting, types, React
+Doctor, and Fallow. Both jobs skip the Electron download. Once both pass, the
+targets from `scripts/release-targets.json` build in parallel on Linux ARM64,
+macOS ARM64, and Windows x64. Each native job builds the app, runs the desktop
+smoke test, packages the same build, and launches the installed app to verify
+it. The package proof records the full commit SHA.
 
 New commits to a PR cancel earlier automatic desktop and script checks for that PR.
 Reruns, pushes to `main`, and manual runs proceed independently. If GitHub cannot

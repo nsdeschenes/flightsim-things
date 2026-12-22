@@ -40,9 +40,40 @@ jobs:
             jq -s --arg version "$VERSION" --arg sha "$GITHUB_SHA" --arg repository "$GITHUB_REPOSITORY" \
               'any(.[][]; .merged_at != null and .base.ref == "main" and .head.ref == "release/" + $version and .merge_commit_sha == $sha and .head.repo.full_name == $repository)')
           echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+  checks:
+    name: Static checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build:shared
+      - name: Run static checks in parallel
+        env:
+          FALLOW_TELEMETRY_DISABLED: '1'
+        run: |
+          pnpm exec concurrently --names format,lint,types,doctor,fallow \
+            "pnpm fmt:check" "pnpm lint" "pnpm typecheck:workspace" \
+            "pnpm run doctor" "pnpm fallow:workspace"
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm test
   desktop:
     name: Build, desktop smoke and package proof (${{ matrix.id }})
-    needs: targets
+    needs: [targets, checks, unit-tests]
     env:
       MACOS_RELEASE: ${{ matrix.platform == 'darwin' && needs.targets.outputs.release == 'true' }}
     strategy:
@@ -57,17 +88,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Run static checks
-        if: runner.os == 'Linux'
-        env:
-          FALLOW_TELEMETRY_DISABLED: '1'
-        run: |
-          pnpm fmt:check
-          pnpm lint
-          pnpm typecheck
-          pnpm run doctor
-          pnpm run fallow:check
-      - run: pnpm test
       - name: Build the same-commit application
         run: |
           pnpm build
@@ -125,7 +145,7 @@ jobs:
           compression-level: 0
   acceptance:
     name: ${{ matrix.id }} build and acceptance
-    needs: [targets, desktop]
+    needs: [targets, checks, unit-tests, desktop]
     if: always() && needs.targets.result == 'success'
     strategy:
       fail-fast: false
