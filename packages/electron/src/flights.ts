@@ -3,6 +3,7 @@ import {flightDraftSchema, flightSchema} from '@flightsim-things/contract';
 import {
   flightFieldError,
   flightFields,
+  normalizeAirportCode,
   normalizeFlightField,
 } from '@flightsim-things/contract/flights';
 
@@ -11,19 +12,21 @@ const decodeDraft = Schema.decodeUnknownSync(flightDraftSchema);
 export function parseFlightDraft(value: unknown, preview = false) {
   const draft = decodeDraft(value, {onExcessProperty: 'error'});
   for (const field of flightFields) {
-    draft[field] = normalizeFlightField(draft[field]);
-    if (preview && field === 'callSign' && !draft.callSign) {
+    if (preview && field === 'callSign' && !draft.callSign.trim()) {
+      draft.callSign = '';
       continue;
     }
     const error = flightFieldError(field, draft[field]);
     if (error) {
       throw new Error(error);
     }
+    draft[field] = normalizeFlightField(draft[field]);
   }
-  draft.alternate = draft.alternate?.trim().toUpperCase() || null;
-  if (draft.alternate && flightFieldError('arrival', draft.alternate)) {
+  const alternate = normalizeAirportCode(draft.alternate);
+  if (draft.alternate?.trim() && !alternate) {
     throw new Error('Invalid alternate airport.');
   }
+  draft.alternate = alternate ?? null;
   for (const [estimate, max] of [
     [draft.altitudeFt, 100000],
     [draft.distanceNm, 50000],
