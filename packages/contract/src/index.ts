@@ -49,7 +49,9 @@ export type Addon = typeof addonSchema.Type;
 
 const airportSchema = createSelectSchema(airports, {
   simulator: simulatorIdSchema,
-}).mapFields(Struct.map(Schema.mutableKey));
+})
+  .mapFields(Struct.omit(['nameEnriched']))
+  .mapFields(Struct.map(Schema.mutableKey));
 export type Airport = typeof airportSchema.Type;
 
 export const enrichmentProgressSchema = Schema.Struct({

@@ -214,7 +214,7 @@ const discoverLayoutAirports = Effect.fn(function* (
 });
 
 export const discoverAirports = Effect.fn(function* (addon: Addon) {
-  if (addon.contentType !== 'SCENERY') {
+  if (addon.contentType?.toUpperCase() !== 'SCENERY') {
     return {airports: [], complete: true, warnings: []};
   }
   return yield* Effect.gen(function* () {

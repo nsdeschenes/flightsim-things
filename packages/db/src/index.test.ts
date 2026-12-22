@@ -58,6 +58,10 @@ test('lazily migrates once, closes its scope, and preserves inventory across con
               name: expect.stringMatching(/^\d{14}_flights$/),
               hash: expect.stringMatching(/^[a-f0-9]{64}$/),
             }),
+            expect.objectContaining({
+              name: expect.stringMatching(/^\d{14}_airport-name-source$/),
+              hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+            }),
           ]);
           yield* database.saveCommunityPath('msfs2020', '/Community');
           yield* database.replaceInventory('msfs2020', '/Community', [addon]);
@@ -184,8 +188,10 @@ test('retains airport metadata only while the installed package folder stays the
             latitude: null,
             longitude: null,
           };
-          const enriched = {...airport, name: 'Enriched airport', elevationMeters: 120};
-          yield* database.replaceInventory('msfs2020', '/Community', [addon], [enriched]);
+          const metadata = {name: 'Enriched airport', elevationMeters: 120};
+          const enriched = {...airport, ...metadata};
+          yield* database.replaceInventory('msfs2020', '/Community', [addon], [airport]);
+          yield* database.applyAirportEnrichment('msfs2020', [{airport, metadata}]);
           expect(
             (yield* database.replaceInventory(
               'msfs2020',
@@ -216,7 +222,8 @@ test('retains airport metadata only while the installed package folder stays the
               [addon.folderName]
             )).airports
           ).toEqual([]);
-          yield* database.replaceInventory('msfs2020', '/Community', [addon], [enriched]);
+          yield* database.replaceInventory('msfs2020', '/Community', [addon], [airport]);
+          yield* database.applyAirportEnrichment('msfs2020', [{airport, metadata}]);
           expect(
             (yield* database.replaceInventory(
               'msfs2020',
