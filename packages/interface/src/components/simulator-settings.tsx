@@ -14,7 +14,6 @@ import {
 } from '@tanstack/react-query';
 import {revalidateLogic, useForm, useStore} from '@tanstack/react-form';
 import type {ScanWarning, SimulatorInventory} from '@flightsim-things/contract';
-import {scanPermissions} from '../settings-permissions';
 import {simulatorMutationOptions} from '../queries';
 import {hasCurrentScan, simulatorLabel} from '../library';
 import {Button} from './button';
@@ -135,6 +134,15 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
       )}
     </Section>
   );
+}
+
+function scanPermissions(busy: boolean, draft: string, savedPath: string) {
+  const dirty = draft !== savedPath;
+  return {
+    dirty,
+    canSave: !busy && Boolean(draft.trim()),
+    canScan: !busy && !dirty && Boolean(savedPath),
+  };
 }
 
 function ScanActions({

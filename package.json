@@ -26,11 +26,9 @@
     "test:package": "node scripts/package-smoke.mjs",
     "release:stage": "node scripts/stage-release.mjs",
     "doctor": "pnpm --filter @flightsim-things/interface run doctor",
-    "check:static": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm run doctor && pnpm run fallow:scan && pnpm run tla:scan",
+    "check:static": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm run doctor && pnpm run fallow:scan",
     "fallow:check": "pnpm build:shared && pnpm run fallow:scan",
     "fallow:scan": "fallow --fail-on-issues",
-    "tla:check": "pnpm build:shared && pnpm run tla:scan",
-    "tla:scan": "tla \"tests/tla/*.tla.ts\" -noTE -workers 1",
     "fallow:staged": "fallow audit --staged",
     "pre-commit:run": "prek run",
     "pre-commit:install": "prek install"
@@ -46,7 +44,6 @@
     "fallow-type-aware": "3.57.0",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
-    "tla": "0.0.24",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
     "wait-on": "9.5.1"

@@ -15,7 +15,6 @@ import type {
 } from '@flightsim-things/contract';
 import type {AddonDatabase} from '@flightsim-things/db';
 
-import {sourceNames} from './package-sources.js';
 import {discoverAirports} from './airport-discovery.js';
 import {enrichInstalledAirports} from './airport-enrichment.js';
 import {FileSystemError, fileSystem, ValidationError, validate} from './errors.js';
@@ -50,6 +49,11 @@ interface PackageSource {
 }
 
 const officialWrappers = ['Steam', 'OneStore'];
+const sourceNames: Record<SimulatorId, string[]> = {
+  msfs2020: ['Community', 'Official'],
+  msfs2024: ['Community2024', 'Community', 'Official2024', 'Official2020'],
+};
+
 const readDirectory = Effect.fn(function* (directory: string) {
   return yield* fileSystem(() => readdir(directory, {withFileTypes: true})).pipe(
     Effect.mapError(

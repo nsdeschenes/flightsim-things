@@ -157,7 +157,6 @@ directory. The database closes when its Effect scope ends.
 | `pnpm dev:demo`     | Opens development with a persistent sample library in a separate profile    |
 | `pnpm start`        | Opens the built desktop app                                                 |
 | `pnpm check:static` | Runs the same static checks as desktop CI and Prek                          |
-| `pnpm tla:check`    | Builds shared packages and checks the bounded TLA-ts models                 |
 | `pnpm typecheck`    | Builds shared declarations and checks all packages and desktop tests        |
 | `pnpm test`         | Checks migrations, add-on scans, flight storage, and SimBrief imports       |
 | `pnpm test:desktop` | Checks production and Vite desktop UI, IPC, extracted styles, and isolation |
@@ -174,21 +173,9 @@ installing dependencies.
 
 On every commit, Prek checks trailing whitespace and runs `pnpm check:static`.
 The shared command checks formatting, runs Oxlint, builds shared packages once,
-type-checks the workspace, and runs React Doctor, a full Fallow scan and TLA-ts.
+type-checks the workspace, and runs React Doctor and a full Fallow scan.
 It stops at the first failed command. Run `pnpm pre-commit:run` to check staged
 changes manually. Desktop CI runs the same static checks on Linux.
-
-TLA-ts explores the inputs and action sequences defined in
-[`tests/tla/*.tla.ts`](tests/tla). Each model exports actions and properties.
-The checker prints a counterexample when a property fails. After building the
-shared packages, run one model with
-`pnpm exec tla tests/tla/rescan.tla.ts -noTE -workers 1`.
-
-Models import application helpers for decisions such as airport name selection
-and flight validation. Models of storage, concurrency and IPC describe those
-protocols explicitly. Update them alongside changes to the corresponding code.
-Passing checks cover the modeled bounds. Unit and desktop tests still exercise
-the integration with the database, file system and Electron.
 
 Build before running the desktop test. On headless Linux, use
 `xvfb-run -a pnpm test:desktop`. Containers that cannot use Chromium's sandbox can

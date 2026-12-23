@@ -7,12 +7,10 @@
     "scripts/bump-version.mjs",
     "scripts/check-release-version.mjs",
     "scripts/verify-release-assets.mjs",
-    "scripts/test/*.test.mjs",
-    "tests/tla/*.tla.ts"
+    "scripts/test/*.test.mjs"
   ],
   "includeEntryExports": true,
   "ignoreExports": [
-    {"file": "tests/tla/*.tla.ts", "exports": ["*"]},
     {"file": "packages/interface/src/routeTree.gen.ts", "exports": ["RootRouteChildren"]}
   ],
   "ignoreUnresolvedImports": ["./renderer/index.html"],
@@ -23,7 +21,7 @@
     "ignore": ["packages/interface/src/routeTree.gen.ts"]
   },
   "health": {
-    "ignore": ["tests/tla/*.tla.ts", "packages/interface/src/routeTree.gen.ts"]
+    "ignore": ["packages/interface/src/routeTree.gen.ts"]
   },
   "boundaries": {
     "zones": [

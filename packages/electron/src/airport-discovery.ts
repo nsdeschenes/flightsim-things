@@ -9,7 +9,6 @@ import type {Document, Element} from '@xmldom/xmldom';
 import type {Addon, Airport} from '@flightsim-things/contract';
 import {normalizeAirportCode} from '@flightsim-things/contract/flights';
 
-import {isScenery} from './package-sources.js';
 import {fileSystem, ValidationError, validate} from './errors.js';
 
 interface AirportDiscovery {
@@ -215,7 +214,7 @@ const discoverLayoutAirports = Effect.fn(function* (
 });
 
 export const discoverAirports = Effect.fn(function* (addon: Addon) {
-  if (!isScenery(addon.contentType)) {
+  if (addon.contentType?.toUpperCase() !== 'SCENERY') {
     return {airports: [], complete: true, warnings: []};
   }
   return yield* Effect.gen(function* () {
