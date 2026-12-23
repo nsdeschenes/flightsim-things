@@ -33,10 +33,11 @@ export function createApiKeyStore(
 
   const unavailable = () =>
     new KeyStoreError({message: 'Secure key storage is unavailable.'});
+  // A failed probe blocks encryption, but the saved file can still be found and removed.
   const checkAvailability = Effect.try({
     try: () => encryption.available(),
     catch: unavailable,
-  });
+  }).pipe(Effect.orElseSucceed(() => false));
   const requireEncryption = checkAvailability.pipe(
     Effect.filterOrFail(Boolean, unavailable)
   );
@@ -56,13 +57,7 @@ export function createApiKeyStore(
             )
       )
     );
-    const available = yield* Effect.try({
-      try: () => encryption.available(),
-      catch: () =>
-        new KeyStoreError({
-          message: `Could not check the saved ${provider} key. Retry the operation.`,
-        }),
-    });
+    const available = yield* checkAvailability;
     return {saved, available} satisfies ApiKeyStatus;
   });
 
@@ -109,10 +104,7 @@ export function createApiKeyStore(
     remove: () =>
       serialize(
         Effect.gen(function* () {
-          // Deletion works even when the encryption backend cannot report its status.
-          const available = yield* checkAvailability.pipe(
-            Effect.orElseSucceed(() => false)
-          );
+          const available = yield* checkAvailability;
           yield* Effect.tryPromise({
             try: () => rm(path, {force: true}),
             catch: () =>
