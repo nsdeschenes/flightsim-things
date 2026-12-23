@@ -165,7 +165,13 @@ directory. The database closes when its Effect scope ends.
 | `pnpm fmt`          | Formats source and configuration with Oxfmt                                 |
 | `pnpm fmt:check`    | Checks formatting                                                           |
 
-Run `pnpm pre-commit:install` once after installing dependencies to enable Prek.
+When creating a worktree in Codex, select the **Flightsim Things** local
+environment to install dependencies and enable Prek automatically. The hook is
+shared across the repository's worktrees and runs `pnpm exec prek` from the
+checkout making the commit, so deleting a worktree leaves the hook usable.
+For manual setup, run `pnpm pre-commit:install` once in the main checkout after
+installing dependencies.
+
 On every commit, Prek checks trailing whitespace and runs `pnpm check:static`.
 The shared command checks formatting, runs Oxlint, builds shared packages once,
 type-checks the workspace, and runs React Doctor, a full Fallow scan and TLA-ts.
