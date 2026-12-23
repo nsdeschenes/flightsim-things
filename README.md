@@ -199,22 +199,28 @@ releases to be at least 24 hours old.
 
 ## CI and releases
 
-Desktop application reads the target matrix from `scripts/release-targets.json`.
-Linux ARM64, macOS ARM64, and Windows x64 each run one independent build job.
-Each job caches the pnpm store, installs dependencies from the lockfile, and runs
-unit tests. Only Linux runs the workspace format, lint, type, React Doctor, and
-Fallow checks. Each job builds the app, runs the desktop smoke test, packages the
-same build, and launches the installed app to verify it. The package proof records
-the full commit SHA.
+The Desktop application workflow selects targets from `scripts/release-targets.json`.
+Routine runs build Linux ARM64 and Windows x64. While hosted macOS capacity is
+limited, only `release/*` branches and pushes to `main` that merge a release PR
+also build macOS ARM64. To restore macOS on routine runs, uncomment `RUN_MACOS`
+in [the desktop workflow](.github/workflows/desktop.yml).
+
+Each target runs an independent job that caches the pnpm store, installs
+dependencies from the lockfile, and runs unit tests. Only Linux runs the workspace
+format, lint, type, React Doctor, and Fallow checks. Each job builds the app, runs
+the desktop smoke test, packages the same build, and launches the installed app
+to verify it. The package proof records the full commit SHA.
 
 New commits to a PR cancel earlier automatic desktop and script checks for that PR.
-Reruns, pushes to `main`, and manual runs proceed independently. If GitHub cannot
-assign a runner, retry only the run for the latest commit on the PR. A rerun tests
-the original commit and can tie up a Mac even after a new push.
+Reruns, pushes to `main`, and manual runs proceed independently. A missing macOS
+job on a routine PR is expected. If GitHub cannot assign a runner to a scheduled
+job, retry only the run for the latest commit on the PR. A rerun tests the
+original commit and can tie up a runner even after a new push.
 
-The final acceptance jobs require every target's checks to pass. Staging requires
-exactly one installer and native smoke proof per target, all for the same SHA and
-version. Only a main push from the merged `release/<version>` PR uploads installers
+The final acceptance jobs require every selected target's checks to pass.
+Release staging requires exactly one installer and native smoke proof for each
+of the three platforms, all for the same SHA and version. Only a push to `main`
+from the merged `release/<version>` PR uploads installers
 and proofs for staging. These per-target artifacts expire after one day. Staging
 verifies the tested bytes and uploads one SHA-named archive for seven days. It contains
 the installers, `SHA256SUMS`, and a `package-proofs.json` proof manifest. Published
