@@ -1,10 +1,10 @@
 import {fileURLToPath} from 'node:url';
 
 import {connect} from '@tursodatabase/database';
-import {and, defineRelations, desc, eq, isNull} from 'drizzle-orm';
+import {and, defineRelations, desc, eq, getColumns, isNull} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/tursodatabase/database';
 import {migrate} from 'drizzle-orm/tursodatabase/migrator';
-import {Effect, Semaphore} from 'effect';
+import {Effect, Semaphore, Struct} from 'effect';
 import type {Scope} from 'effect';
 
 import {simulators} from '@flightsim-things/contract';
@@ -19,6 +19,9 @@ import type {
 } from '@flightsim-things/contract';
 
 import * as schema from './schema.js';
+
+const airportColumns = Struct.omit(getColumns(schema.airports), ['nameEnriched']);
+type StoredAirport = typeof schema.airports.$inferSelect;
 
 export type AirportMetadata = Partial<
   Pick<
@@ -64,24 +67,24 @@ function airportIdentity(airport: Airport) {
   );
 }
 
-function preferredValue<T>(incoming: T | null, previous: T | null | undefined) {
-  return incoming ?? previous ?? null;
-}
-
 function mergeAirportMetadata(
   airport: Airport,
-  previous: Airport | undefined,
+  previous: StoredAirport | undefined,
   simulator: SimulatorId
-): Airport {
+): StoredAirport {
+  if (!previous) {
+    return {...airport, simulator, nameEnriched: false};
+  }
   return {
     ...airport,
     simulator,
-    icaoCode: preferredValue(airport.icaoCode, previous?.icaoCode),
-    iataCode: preferredValue(airport.iataCode, previous?.iataCode),
-    name: previous?.name ?? airport.name,
-    elevationMeters: preferredValue(airport.elevationMeters, previous?.elevationMeters),
-    latitude: preferredValue(airport.latitude, previous?.latitude),
-    longitude: preferredValue(airport.longitude, previous?.longitude),
+    icaoCode: airport.icaoCode ?? previous.icaoCode,
+    iataCode: airport.iataCode ?? previous.iataCode,
+    name: previous.nameEnriched ? previous.name : airport.name,
+    nameEnriched: previous.nameEnriched,
+    elevationMeters: airport.elevationMeters ?? previous.elevationMeters,
+    latitude: airport.latitude ?? previous.latitude,
+    longitude: airport.longitude ?? previous.longitude,
   };
 }
 
@@ -138,7 +141,7 @@ export function openDatabase(
         );
         const airports = yield* native('read airports', () =>
           db
-            .select()
+            .select(airportColumns)
             .from(schema.airports)
             .where(eq(schema.airports.simulator, simulator))
             .orderBy(schema.airports.folderName, schema.airports.sourceKey)
@@ -152,6 +155,14 @@ export function openDatabase(
           airports,
         };
       });
+    }
+
+    // A failed result read must roll back the mutation as well.
+    function writeInventory(
+      simulator: SimulatorId,
+      write: Effect.Effect<void, DatabaseError>
+    ) {
+      return exclusive(transaction(write.pipe(Effect.andThen(getInventory(simulator)))));
     }
 
     return {
@@ -189,19 +200,17 @@ export function openDatabase(
       getInventory: simulator => exclusive(getInventory(simulator)),
       getLibrary: () => exclusive(Effect.forEach(simulators, getInventory)),
       saveCommunityPath: (simulator, communityPath) =>
-        exclusive(
-          Effect.gen(function* () {
-            yield* native('save community path', () =>
-              db
-                .insert(schema.simulatorSettings)
-                .values({simulator, communityPath})
-                .onConflictDoUpdate({
-                  target: schema.simulatorSettings.simulator,
-                  set: {communityPath},
-                })
-            );
-            return yield* getInventory(simulator);
-          })
+        writeInventory(
+          simulator,
+          native('save community path', () =>
+            db
+              .insert(schema.simulatorSettings)
+              .values({simulator, communityPath})
+              .onConflictDoUpdate({
+                target: schema.simulatorSettings.simulator,
+                set: {communityPath},
+              })
+          ).pipe(Effect.asVoid)
         ),
       replaceInventory: (
         simulator,
@@ -210,95 +219,95 @@ export function openDatabase(
         airports = [],
         incompleteAirportFolders = []
       ) =>
-        exclusive(
+        writeInventory(
+          simulator,
           Effect.gen(function* () {
             const scannedAt = new Date().toISOString();
-            yield* transaction(
-              Effect.gen(function* () {
-                const previousAddons = yield* native('read previous addons', () =>
-                  db
-                    .select({
-                      folderName: schema.addons.folderName,
-                      folderPath: schema.addons.folderPath,
-                    })
-                    .from(schema.addons)
-                    .where(eq(schema.addons.simulator, simulator))
-                );
-                const previousFolders = new Map(
-                  previousAddons.map(addon => [addon.folderName, addon.folderPath])
-                );
-                const unchangedFolders = new Set(
-                  addons
-                    .filter(
-                      addon => previousFolders.get(addon.folderName) === addon.folderPath
-                    )
-                    .map(addon => addon.folderName)
-                );
-                const previousAirports = yield* native('read previous airports', () =>
-                  db
-                    .select()
-                    .from(schema.airports)
-                    .where(eq(schema.airports.simulator, simulator))
-                );
-                yield* native('delete addons', () =>
-                  db.delete(schema.addons).where(eq(schema.addons.simulator, simulator))
-                );
-                for (const addon of addons) {
-                  yield* native('insert addon', () =>
-                    db.insert(schema.addons).values({...addon, simulator})
-                  );
-                }
-                yield* native('delete airports', () =>
-                  db
-                    .delete(schema.airports)
-                    .where(eq(schema.airports.simulator, simulator))
-                );
-                const retained = previousAirports.filter(
-                  airport =>
-                    incompleteAirportFolders.includes(airport.folderName) &&
-                    unchangedFolders.has(airport.folderName)
-                );
-                for (const airport of [...retained, ...airports]) {
-                  const previous = previousAirports.find(
-                    row =>
-                      unchangedFolders.has(airport.folderName) &&
-                      row.folderName === airport.folderName &&
-                      ((row.sourceKey === airport.sourceKey &&
-                        (row.icaoCode === airport.icaoCode ||
-                          airport.icaoCode === null)) ||
-                        (row.sourceKey === '#package-name-airport' &&
-                          row.icaoCode === airport.icaoCode))
-                  );
-                  yield* native('insert airport', () =>
-                    db
-                      .insert(schema.airports)
-                      .values(mergeAirportMetadata(airport, previous, simulator))
-                  );
-                }
-                yield* native('save scan settings', () =>
-                  db
-                    .insert(schema.simulatorSettings)
-                    .values({simulator, scannedPath, scannedAt})
-                    .onConflictDoUpdate({
-                      target: schema.simulatorSettings.simulator,
-                      set: {scannedPath, scannedAt},
-                    })
-                );
-              })
+            const previousAddons = yield* native('read previous addons', () =>
+              db
+                .select({
+                  folderName: schema.addons.folderName,
+                  folderPath: schema.addons.folderPath,
+                })
+                .from(schema.addons)
+                .where(eq(schema.addons.simulator, simulator))
             );
-            return yield* getInventory(simulator);
+            const previousFolders = new Map(
+              previousAddons.map(addon => [addon.folderName, addon.folderPath])
+            );
+            const unchangedFolders = new Set(
+              addons
+                .filter(
+                  addon => previousFolders.get(addon.folderName) === addon.folderPath
+                )
+                .map(addon => addon.folderName)
+            );
+            const previousAirports = yield* native('read previous airports', () =>
+              db
+                .select()
+                .from(schema.airports)
+                .where(eq(schema.airports.simulator, simulator))
+            );
+            yield* native('delete addons', () =>
+              db.delete(schema.addons).where(eq(schema.addons.simulator, simulator))
+            );
+            for (const addon of addons) {
+              yield* native('insert addon', () =>
+                db.insert(schema.addons).values({...addon, simulator})
+              );
+            }
+            yield* native('delete airports', () =>
+              db.delete(schema.airports).where(eq(schema.airports.simulator, simulator))
+            );
+            const retained = previousAirports.filter(
+              airport =>
+                incompleteAirportFolders.includes(airport.folderName) &&
+                unchangedFolders.has(airport.folderName)
+            );
+            for (const airport of [...retained, ...airports]) {
+              const previous = previousAirports.find(
+                row =>
+                  unchangedFolders.has(airport.folderName) &&
+                  row.folderName === airport.folderName &&
+                  ((row.sourceKey === airport.sourceKey &&
+                    (row.icaoCode === airport.icaoCode || airport.icaoCode === null)) ||
+                    (row.sourceKey === '#package-name-airport' &&
+                      row.icaoCode === airport.icaoCode))
+              );
+              yield* native('insert airport', () =>
+                db
+                  .insert(schema.airports)
+                  .values(mergeAirportMetadata(airport, previous, simulator))
+              );
+            }
+            yield* native('save scan settings', () =>
+              db
+                .insert(schema.simulatorSettings)
+                .values({simulator, scannedPath, scannedAt})
+                .onConflictDoUpdate({
+                  target: schema.simulatorSettings.simulator,
+                  set: {scannedPath, scannedAt},
+                })
+            );
           })
         ),
-      applyAirportEnrichment: updates =>
+      applyAirportEnrichment: (simulator, updates) =>
         exclusive(
           transaction(
             Effect.gen(function* () {
               let enriched = 0;
               for (const {airport, metadata} of updates) {
+                if (airport.simulator !== simulator) {
+                  continue;
+                }
                 const changed = yield* native('enrich airport', () =>
                   db
                     .update(schema.airports)
-                    .set(metadata)
+                    .set({
+                      ...metadata,
+                      nameEnriched:
+                        metadata.name === undefined ? undefined : metadata.name !== null,
+                    })
                     .where(
                       and(
                         airportIdentity(airport),
@@ -314,7 +323,7 @@ export function openDatabase(
                 );
                 enriched += changed.length;
               }
-              return enriched;
+              return {enriched, inventory: yield* getInventory(simulator)};
             })
           )
         ),
@@ -340,5 +349,8 @@ export interface AddonDatabase {
     airports?: Airport[],
     incompleteAirportFolders?: string[]
   ): Effect.Effect<SimulatorInventory, DatabaseError>;
-  applyAirportEnrichment(updates: AirportUpdate[]): Effect.Effect<number, DatabaseError>;
+  applyAirportEnrichment(
+    simulator: SimulatorId,
+    updates: AirportUpdate[]
+  ): Effect.Effect<{enriched: number; inventory: SimulatorInventory}, DatabaseError>;
 }

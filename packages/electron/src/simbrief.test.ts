@@ -1,5 +1,6 @@
 import {Effect} from 'effect';
 import {expect, test, vi} from 'vitest';
+import {flightFieldError} from '@flightsim-things/contract/flights';
 import {parseFlightDraft, parseStatusChange} from './flights.js';
 import {importSimBrief} from './simbrief.js';
 
@@ -115,6 +116,34 @@ test('rejects invalid lookups without contacting SimBrief', async () => {
     'Enter a SimBrief Pilot ID'
   );
   expect(request).not.toHaveBeenCalled();
+});
+
+test('the form and desktop enforce the route length after uppercasing', () => {
+  const limit = 'a'.repeat(4094) + 'ß';
+  expect(flightFieldError('route', limit)).toBeUndefined();
+  expect(parseFlightDraft({...draft, route: limit}).route).toHaveLength(4096);
+  const overflow = limit + 'a';
+  expect(flightFieldError('route', overflow)).toContain('4096');
+  expect(() => parseFlightDraft({...draft, route: overflow})).toThrow('4096');
+});
+
+test.each(['departure', 'arrival', 'aircraftType', 'callSign'] as const)(
+  'the form and desktop reject non-ASCII %s before uppercasing',
+  field => {
+    expect(flightFieldError(field, 'Aß')).toBeDefined();
+    expect(() => parseFlightDraft({...draft, [field]: 'Aß'})).toThrow();
+  }
+);
+
+test('SimBrief cannot convert invalid airport identifiers to ASCII', async () => {
+  await expect(
+    Effect.runPromise(
+      importSimBrief('pilot', async () =>
+        Response.json({...plan, origin: {icao_code: 'Aß'}})
+      )
+    )
+  ).rejects.toThrow('invalid flight plan');
+  expect(() => parseFlightDraft({...draft, alternate: 'Aß'})).toThrow('alternate');
 });
 
 test('normalizes manual flights and rejects invalid or privileged IPC fields', () => {

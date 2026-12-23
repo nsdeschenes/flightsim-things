@@ -32,7 +32,9 @@ export function flightFieldError(field: (typeof flightFields)[number], value: st
         ? undefined
         : 'Use up to 12 letters, digits or hyphens.';
     case 'route':
-      return text.length > 4096 ? 'Use up to 4096 characters.' : undefined;
+      return normalizeFlightField(text).length > 4096
+        ? 'Use up to 4096 characters.'
+        : undefined;
   }
 }
 

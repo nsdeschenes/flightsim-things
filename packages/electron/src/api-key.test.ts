@@ -85,6 +85,38 @@ test('saves encrypted bytes, reloads across store instances, replaces and remove
   }
 });
 
+test.each(['OpenAIP', 'OpenAI'] as const)(
+  '%s key replacement and removal report committed changes even if availability checks fail',
+  async provider => {
+    const f = await fixture();
+    try {
+      const store = createApiKeyStore(provider, f.directory, f.encryption);
+      await Effect.runPromise(store.save(key));
+      const available = vi
+        .fn((): boolean => {
+          throw new Error('Status probe failed');
+        })
+        .mockReturnValueOnce(true);
+      const unreliable = createApiKeyStore(provider, f.directory, {
+        ...f.encryption,
+        available,
+      });
+      expect(await Effect.runPromise(unreliable.save('replacement'))).toEqual({
+        saved: true,
+        available: true,
+      });
+      expect(await Effect.runPromise(store.load())).toBe('replacement');
+      expect(await Effect.runPromise(unreliable.remove())).toEqual({
+        saved: false,
+        available: false,
+      });
+      expect((await Effect.runPromise(store.status())).saved).toBe(false);
+    } finally {
+      await rm(f.directory, {recursive: true, force: true});
+    }
+  }
+);
+
 test('serializes save, read, replacement, and removal in invocation order', async () => {
   const f = await fixture();
   try {
@@ -109,37 +141,52 @@ test('serializes save, read, replacement, and removal in invocation order', asyn
   }
 });
 
-test('unavailable encryption cannot save or read but can remove an existing key', async () => {
-  const f = await fixture();
-  try {
-    await Effect.runPromise(f.store.save(key));
-    const unavailable = createApiKeyStore('OpenAIP', f.directory, {
-      ...f.encryption,
-      available: () => false,
-    });
-    expect(await Effect.runPromise(unavailable.status())).toEqual({
-      saved: true,
-      available: false,
-    });
-    await expect(Effect.runPromise(unavailable.save('replacement-key'))).rejects.toThrow(
-      'Secure key storage is unavailable'
-    );
-    await expect(Effect.runPromise(unavailable.load())).rejects.toThrow(
-      'Secure key storage is unavailable'
-    );
-    expect(await Effect.runPromise(f.store.load())).toBe(key);
-    expect(await Effect.runPromise(unavailable.remove())).toEqual({
-      saved: false,
-      available: false,
-    });
-    await expect(Effect.runPromise(unavailable.save(key))).rejects.toThrow(
-      'Secure key storage is unavailable'
-    );
-    expect(await readdir(f.directory)).toEqual([]);
-  } finally {
-    await rm(f.directory, {recursive: true, force: true});
+test.each([
+  {reason: 'returns false', available: () => false},
+  {
+    reason: 'throws',
+    available: (): boolean => {
+      throw new Error('Status probe failed');
+    },
+  },
+])(
+  'a fresh store can find and remove a key when the encryption probe $reason',
+  async ({available}) => {
+    const f = await fixture();
+    try {
+      await Effect.runPromise(f.store.save(key));
+      const unavailable = createApiKeyStore('OpenAIP', f.directory, {
+        ...f.encryption,
+        available,
+      });
+      expect(await Effect.runPromise(unavailable.status())).toEqual({
+        saved: true,
+        available: false,
+      });
+      await expect(
+        Effect.runPromise(unavailable.save('replacement-key'))
+      ).rejects.toThrow('Secure key storage is unavailable');
+      await expect(Effect.runPromise(unavailable.load())).rejects.toThrow(
+        'Secure key storage is unavailable'
+      );
+      expect(await Effect.runPromise(f.store.load())).toBe(key);
+      expect(await Effect.runPromise(unavailable.remove())).toEqual({
+        saved: false,
+        available: false,
+      });
+      expect(await Effect.runPromise(unavailable.status())).toEqual({
+        saved: false,
+        available: false,
+      });
+      await expect(Effect.runPromise(unavailable.save(key))).rejects.toThrow(
+        'Secure key storage is unavailable'
+      );
+      expect(await readdir(f.directory)).toEqual([]);
+    } finally {
+      await rm(f.directory, {recursive: true, force: true});
+    }
   }
-});
+);
 
 test('failed encryption and invalid keys preserve the old value without leaking errors', async () => {
   const f = await fixture();

@@ -26,7 +26,9 @@
     "test:package": "node scripts/package-smoke.mjs",
     "release:stage": "node scripts/stage-release.mjs",
     "doctor": "pnpm --filter @flightsim-things/interface run doctor",
-    "fallow:check": "pnpm build:shared && fallow --fail-on-issues",
+    "check:static": "pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm run doctor && pnpm run fallow:scan",
+    "fallow:check": "pnpm build:shared && pnpm run fallow:scan",
+    "fallow:scan": "fallow --fail-on-issues",
     "fallow:staged": "fallow audit --staged",
     "pre-commit:run": "prek run",
     "pre-commit:install": "prek install"

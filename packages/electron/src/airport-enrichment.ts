@@ -3,7 +3,6 @@ import {Effect} from 'effect';
 import type {
   Airport,
   EnrichmentProgress,
-  EnrichmentResult,
   EnrichmentSummary,
   SimulatorId,
 } from '@flightsim-things/contract';
@@ -391,19 +390,18 @@ export const enrichInstalledAirports = Effect.fn(function* (
     checked += group.airports.length;
     onProgress?.({checked, total: summary.airports});
   }
-  if (updates.length) {
-    summary.enriched = yield* database.applyAirportEnrichment(updates).pipe(
-      Effect.mapError(
-        () =>
-          new OpenAipError({
-            message: 'Could not update the addon database. Retry enrichment.',
-          })
-      )
-    );
-    summary.skipped += updates.length - summary.enriched;
+  if (!updates.length) {
+    return {inventory: yield* database.getInventory(simulator), summary};
   }
-  return {
-    inventory: yield* database.getInventory(simulator),
-    summary,
-  } satisfies EnrichmentResult;
+  const result = yield* database.applyAirportEnrichment(simulator, updates).pipe(
+    Effect.mapError(
+      () =>
+        new OpenAipError({
+          message: 'Could not update the addon database. Retry enrichment.',
+        })
+    )
+  );
+  summary.enriched = result.enriched;
+  summary.skipped += updates.length - result.enriched;
+  return {inventory: result.inventory, summary};
 });

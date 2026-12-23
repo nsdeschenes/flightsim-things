@@ -4,7 +4,7 @@ import {join} from 'node:path';
 
 import {Effect, Exit, Fiber, Scope} from 'effect';
 
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 
 import type {Airport, EnrichmentProgress} from '@flightsim-things/contract';
 import {openDatabase} from '@flightsim-things/db';
@@ -103,6 +103,110 @@ async function scenery(root: string, folder: string, files: Record<string, strin
   }
   return directory;
 }
+
+test.each(['save path', 'scan', 'enrich'])(
+  'rolls back %s if reading the resulting inventory fails',
+  async operation => {
+    const f = await fixture();
+    try {
+      const library = createAddonLibrary(f.database);
+      const folder = join(f.directory, 'Community');
+      await mkdir(folder);
+      await Effect.runPromise(library.saveCommunityPath('msfs2020', folder));
+      await f.seed([airport('KAAA')]);
+      const previous = await Effect.runPromise(f.database.getInventory('msfs2020'));
+
+      // Scanning and enrichment first read the input inventory. Fail only the output read.
+      const outputRead = operation === 'save path' ? 1 : 2;
+      let settingsReads = 0;
+      const client = f.database.db.$client;
+      const prepare = client.prepare.bind(client);
+      const spy = vi.spyOn(client, 'prepare').mockImplementation(sql => {
+        if (
+          /^select .*\bsimulator_settings\b/i.test(sql) &&
+          ++settingsReads === outputRead
+        ) {
+          throw new Error('Inventory read failed');
+        }
+        return prepare(sql);
+      });
+      const request = () => {
+        if (operation === 'save path') {
+          return Effect.runPromise(library.saveCommunityPath('msfs2020', f.directory));
+        }
+        if (operation === 'scan') {
+          return Effect.runPromise(library.scan('msfs2020'));
+        }
+        return Effect.runPromise(
+          enrichInstalledAirports(f.database, 'msfs2020', key, async () =>
+            json(page([{icaoCode: 'KAAA', name: 'Updated'}]))
+          )
+        );
+      };
+      await expect(request()).rejects.toThrow(/read settings|update the addon database/);
+      spy.mockRestore();
+      expect(settingsReads).toBe(outputRead);
+      expect(await Effect.runPromise(f.database.getInventory('msfs2020'))).toEqual(
+        previous
+      );
+    } finally {
+      await f.dispose();
+    }
+  }
+);
+
+test('discovers the same airports after a manifest changes case', async () => {
+  const f = await fixture();
+  try {
+    const folder = join(f.directory, 'Community');
+    const pkg = await scenery(folder, 'sample', {
+      'airport.xml': '<FSData><Airport ident="KAAA"/></FSData>',
+    });
+    const library = createAddonLibrary(f.database);
+    await Effect.runPromise(library.saveCommunityPath('msfs2020', folder));
+    for (const content_type of ['SCENERY', 'Scenery', 'scenery']) {
+      await writeFile(join(pkg, 'manifest.json'), JSON.stringify({content_type}));
+      const result = await Effect.runPromise(library.scan('msfs2020'));
+      expect(result.warnings).toEqual([]);
+      expect(result.inventory.airports.map(row => row.icaoCode)).toEqual(['KAAA']);
+    }
+  } finally {
+    await f.dispose();
+  }
+});
+
+test('rescans follow XML renames until a provider supplies a name', async () => {
+  const f = await fixture();
+  try {
+    const folder = join(f.directory, 'Community');
+    const pkg = await scenery(folder, 'sample', {'airport.xml': ''});
+    const library = createAddonLibrary(f.database);
+    await Effect.runPromise(library.saveCommunityPath('msfs2020', folder));
+    const rescan = async (name: string) => {
+      await writeFile(
+        join(pkg, 'airport.xml'),
+        `<FSData><Airport ident="KAAA" name="${name}"/></FSData>`
+      );
+      const {inventory} = await Effect.runPromise(library.scan('msfs2020'));
+      return inventory.airports[0];
+    };
+    expect((await rescan('North')).name).toBe('North');
+    expect((await rescan('South')).name).toBe('South');
+    const enrich = (metadata: object) =>
+      Effect.runPromise(
+        enrichInstalledAirports(f.database, 'msfs2020', key, async () =>
+          json(page([{icaoCode: 'KAAA', ...metadata}]))
+        )
+      );
+    await enrich({elevation: {unit: 0, value: 42}});
+    expect(await rescan('North')).toMatchObject({name: 'North', elevationMeters: 42});
+    await enrich({name: 'Provider'});
+    await enrich({iataCode: 'AAA'});
+    expect(await rescan('West')).toMatchObject({name: 'Provider', iataCode: 'AAA'});
+  } finally {
+    await f.dispose();
+  }
+});
 
 test('scans old scenery sources, groups paginated exact matches, and preserves enrichment across rescan and restart', async () => {
   const f = await fixture();

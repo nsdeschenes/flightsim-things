@@ -156,6 +156,7 @@ directory. The database closes when its Effect scope ends.
 | `pnpm dev`          | Builds once and runs Vite with the desktop shell                            |
 | `pnpm dev:demo`     | Opens development with a persistent sample library in a separate profile    |
 | `pnpm start`        | Opens the built desktop app                                                 |
+| `pnpm check:static` | Runs the same static checks as desktop CI and Prek                          |
 | `pnpm typecheck`    | Builds shared declarations and checks all packages and desktop tests        |
 | `pnpm test`         | Checks migrations, add-on scans, flight storage, and SimBrief imports       |
 | `pnpm test:desktop` | Checks production and Vite desktop UI, IPC, extracted styles, and isolation |
@@ -163,11 +164,18 @@ directory. The database closes when its Effect scope ends.
 | `pnpm fmt`          | Formats source and configuration with Oxfmt                                 |
 | `pnpm fmt:check`    | Checks formatting                                                           |
 
-Run `pnpm pre-commit:install` once after installing dependencies to enable the
-Prek hook in your checkout. The hook runs React Doctor and audits staged changes
-with Fallow. Desktop CI runs full scans and fails on findings, including warnings.
-To run the full scans locally, use `pnpm run doctor` and `pnpm run fallow:check`.
-The full Fallow scan builds the shared declarations first.
+When creating a worktree in Codex, select the **Flightsim Things** local
+environment to install dependencies and enable Prek automatically. The hook is
+shared across the repository's worktrees and runs `pnpm exec prek` from the
+checkout making the commit, so deleting a worktree leaves the hook usable.
+For manual setup, run `pnpm pre-commit:install` once in the main checkout after
+installing dependencies.
+
+On every commit, Prek checks trailing whitespace and runs `pnpm check:static`.
+The shared command checks formatting, runs Oxlint, builds shared packages once,
+type-checks the workspace, and runs React Doctor and a full Fallow scan.
+It stops at the first failed command. Run `pnpm pre-commit:run` to check staged
+changes manually. Desktop CI runs the same static checks on Linux.
 
 Build before running the desktop test. On headless Linux, use
 `xvfb-run -a pnpm test:desktop`. Containers that cannot use Chromium's sandbox can
@@ -191,22 +199,28 @@ releases to be at least 24 hours old.
 
 ## CI and releases
 
-Desktop application reads the target matrix from `scripts/release-targets.json`.
-Linux ARM64, macOS ARM64, and Windows x64 each run one independent build job.
-Each job caches the pnpm store, installs dependencies from the lockfile, and runs
-unit tests. Only Linux runs the workspace format, lint, type, React Doctor, and
-Fallow checks. Each job builds the app, runs the desktop smoke test, packages the
-same build, and launches the installed app to verify it. The package proof records
-the full commit SHA.
+The Desktop application workflow selects targets from `scripts/release-targets.json`.
+Routine runs build Linux ARM64 and Windows x64. While hosted macOS capacity is
+limited, only `release/*` branches and pushes to `main` that merge a release PR
+also build macOS ARM64. To restore macOS on routine runs, uncomment `RUN_MACOS`
+in [the desktop workflow](.github/workflows/desktop.yml).
+
+Each target runs an independent job that caches the pnpm store, installs
+dependencies from the lockfile, and runs unit tests. Only Linux runs the workspace
+format, lint, type, React Doctor, and Fallow checks. Each job builds the app, runs
+the desktop smoke test, packages the same build, and launches the installed app
+to verify it. The package proof records the full commit SHA.
 
 New commits to a PR cancel earlier automatic desktop and script checks for that PR.
-Reruns, pushes to `main`, and manual runs proceed independently. If GitHub cannot
-assign a runner, retry only the run for the latest commit on the PR. A rerun tests
-the original commit and can tie up a Mac even after a new push.
+Reruns, pushes to `main`, and manual runs proceed independently. A missing macOS
+job on a routine PR is expected. If GitHub cannot assign a runner to a scheduled
+job, retry only the run for the latest commit on the PR. A rerun tests the
+original commit and can tie up a runner even after a new push.
 
-The final acceptance jobs require every target's checks to pass. Staging requires
-exactly one installer and native smoke proof per target, all for the same SHA and
-version. Only a main push from the merged `release/<version>` PR uploads installers
+The final acceptance jobs require every selected target's checks to pass.
+Release staging requires exactly one installer and native smoke proof for each
+of the three platforms, all for the same SHA and version. Only a push to `main`
+from the merged `release/<version>` PR uploads installers
 and proofs for staging. These per-target artifacts expire after one day. Staging
 verifies the tested bytes and uploads one SHA-named archive for seven days. It contains
 the installers, `SHA256SUMS`, and a `package-proofs.json` proof manifest. Published

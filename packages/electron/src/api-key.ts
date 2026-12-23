@@ -33,10 +33,14 @@ export function createApiKeyStore(
 
   const unavailable = () =>
     new KeyStoreError({message: 'Secure key storage is unavailable.'});
-  const requireEncryption = Effect.try({
+  // A failed probe blocks encryption, but the saved file can still be found and removed.
+  const checkAvailability = Effect.try({
     try: () => encryption.available(),
     catch: unavailable,
-  }).pipe(Effect.filterOrFail(Boolean, unavailable));
+  }).pipe(Effect.orElseSucceed(() => false));
+  const requireEncryption = checkAvailability.pipe(
+    Effect.filterOrFail(Boolean, unavailable)
+  );
 
   const status = Effect.gen(function* () {
     const saved = yield* Effect.tryPromise({
@@ -53,13 +57,7 @@ export function createApiKeyStore(
             )
       )
     );
-    const available = yield* Effect.try({
-      try: () => encryption.available(),
-      catch: () =>
-        new KeyStoreError({
-          message: `Could not check the saved ${provider} key. Retry the operation.`,
-        }),
-    });
+    const available = yield* checkAvailability;
     return {saved, available} satisfies ApiKeyStatus;
   });
 
@@ -77,7 +75,7 @@ export function createApiKeyStore(
                 message: `Could not save the ${provider} key. Retry the operation.`,
               }),
           });
-          return yield* status;
+          return {saved: true, available: true} satisfies ApiKeyStatus;
         })
       ),
     load: () =>
@@ -106,6 +104,7 @@ export function createApiKeyStore(
     remove: () =>
       serialize(
         Effect.gen(function* () {
+          const available = yield* checkAvailability;
           yield* Effect.tryPromise({
             try: () => rm(path, {force: true}),
             catch: () =>
@@ -113,7 +112,7 @@ export function createApiKeyStore(
                 message: `Could not remove the saved ${provider} key. Retry the operation.`,
               }),
           });
-          return yield* status;
+          return {saved: false, available} satisfies ApiKeyStatus;
         })
       ),
   };

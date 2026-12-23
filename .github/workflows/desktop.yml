@@ -26,8 +26,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - id: targets
-        run: node --input-type=module -e 'import targets from "./scripts/release-targets.json" with {type:"json"}; console.log("matrix=" + JSON.stringify({include:Object.entries(targets).map(([id,target]) => ({id,...target}))}));' >> "$GITHUB_OUTPUT"
       - id: release
         name: Identify the merged release PR push
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -40,6 +38,20 @@ jobs:
             jq -s --arg version "$VERSION" --arg sha "$GITHUB_SHA" --arg repository "$GITHUB_REPOSITORY" \
               'any(.[][]; .merged_at != null and .base.ref == "main" and .head.ref == "release/" + $version and .merge_commit_sha == $sha and .head.repo.full_name == $repository)')
           echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+      - id: targets
+        env:
+          RELEASE: ${{ steps.release.outputs.release == 'true' || startsWith(github.head_ref || github.ref_name, 'release/') }}
+          # Uncomment when hosted macOS ARM64 runners have capacity again.
+          # RUN_MACOS: 'true'
+        run: |
+          node --input-type=module >> "$GITHUB_OUTPUT" <<'NODE'
+          import targets from './scripts/release-targets.json' with {type: 'json'};
+          if (process.env.RELEASE !== 'true' && process.env.RUN_MACOS !== 'true') {
+            delete targets['darwin-arm64'];
+          }
+          const include = Object.entries(targets).map(([id, target]) => ({id, ...target}));
+          console.log('matrix=' + JSON.stringify({include}));
+          NODE
   desktop:
     name: Build, desktop smoke and package proof (${{ matrix.id }})
     needs: targets
@@ -59,12 +71,7 @@ jobs:
         if: runner.os == 'Linux'
         env:
           FALLOW_TELEMETRY_DISABLED: '1'
-        run: |
-          pnpm fmt:check
-          pnpm lint
-          pnpm typecheck
-          pnpm run doctor
-          pnpm run fallow:check
+        run: pnpm run check:static
       - run: pnpm test
       - name: Build the same-commit application
         run: |
