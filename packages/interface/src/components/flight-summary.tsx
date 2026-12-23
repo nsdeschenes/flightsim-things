@@ -3,7 +3,7 @@ import * as stylex from '@stylexjs/stylex';
 import {useQuery} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
 import {ArrowRight, Plane, PlaneTakeoff} from 'lucide-react';
-import {flightDuration} from '../library';
+import {flightDuration, summaryFlight} from '../library';
 import {desktopQueries} from '../queries';
 import {colors} from '../styles/colors.stylex';
 import {controlStyles} from '../styles/control-styles';
@@ -18,15 +18,6 @@ const labels = {
   planned: 'Next flight',
   completed: 'Last flight',
 } satisfies Record<FlightStatus, string>;
-
-function summaryFlight(flights: Flight[]) {
-  return (
-    flights.find(entry => entry.status === 'inFlight') ??
-    flights.find(entry => entry.status === 'planned') ??
-    flights[0] ??
-    null
-  );
-}
 
 export function FlightSummary() {
   const log = useQuery({...desktopQueries.flights, select: summaryFlight});

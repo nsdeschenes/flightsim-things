@@ -59,12 +59,7 @@ jobs:
         if: runner.os == 'Linux'
         env:
           FALLOW_TELEMETRY_DISABLED: '1'
-        run: |
-          pnpm fmt:check
-          pnpm lint
-          pnpm typecheck
-          pnpm run doctor
-          pnpm run fallow:check
+        run: pnpm run check:static
       - run: pnpm test
       - name: Build the same-commit application
         run: |

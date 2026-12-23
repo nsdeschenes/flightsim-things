@@ -18,10 +18,10 @@ import type {
   SimulatorInventory,
 } from '@flightsim-things/contract';
 
+import {mergeAirportMetadata} from './airport-metadata.js';
 import * as schema from './schema.js';
 
 const airportColumns = Struct.omit(getColumns(schema.airports), ['nameEnriched']);
-type StoredAirport = typeof schema.airports.$inferSelect;
 
 export type AirportMetadata = Partial<
   Pick<
@@ -65,27 +65,6 @@ function airportIdentity(airport: Airport) {
     eq(schema.airports.folderName, airport.folderName),
     eq(schema.airports.sourceKey, airport.sourceKey)
   );
-}
-
-function mergeAirportMetadata(
-  airport: Airport,
-  previous: StoredAirport | undefined,
-  simulator: SimulatorId
-): StoredAirport {
-  if (!previous) {
-    return {...airport, simulator, nameEnriched: false};
-  }
-  return {
-    ...airport,
-    simulator,
-    icaoCode: airport.icaoCode ?? previous.icaoCode,
-    iataCode: airport.iataCode ?? previous.iataCode,
-    name: previous.nameEnriched ? previous.name : airport.name,
-    nameEnriched: previous.nameEnriched,
-    elevationMeters: airport.elevationMeters ?? previous.elevationMeters,
-    latitude: airport.latitude ?? previous.latitude,
-    longitude: airport.longitude ?? previous.longitude,
-  };
 }
 
 export function openDatabase(

@@ -2,6 +2,7 @@ import {normalizeAirportCode} from '@flightsim-things/contract/flights';
 import type {
   Addon,
   Airport,
+  Flight,
   SimulatorId,
   SimulatorInventory,
 } from '@flightsim-things/contract';
@@ -112,4 +113,13 @@ export function prepareInventory(inventory: SimulatorInventory) {
       return {addon, airports, type, search};
     });
   return {simulator: inventory.simulator, rows};
+}
+
+export function summaryFlight(flights: Flight[]) {
+  return (
+    flights.find(entry => entry.status === 'inFlight') ??
+    flights.find(entry => entry.status === 'planned') ??
+    flights[0] ??
+    null
+  );
 }

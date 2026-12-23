@@ -17,6 +17,7 @@ import {Heading} from '../components/heading';
 import {Section} from '../components/section';
 import {SimulatorSettings} from '../components/simulator-settings';
 import {AirportEnrichment} from '../components/airport-enrichment';
+import {keyPermissions} from '../settings-permissions';
 import {apiKeys, apiKeyMutationOptions, desktopLoader, desktopQueries} from '../queries';
 import {OpenAiPreferencesForm} from '../components/openai-preferences';
 
@@ -199,22 +200,6 @@ function EnrichmentSettings({
       unavailable={(!draftKey && !canUseSavedKey) || inventory.airports.length === 0}
     />
   ));
-}
-
-function keyPermissions(
-  provider: ApiKeyProvider,
-  apiKey: string,
-  pending: boolean,
-  status: ApiKeyStatus = {saved: false, available: false}
-) {
-  if (pending) {
-    return {canSave: false, canRemove: false, inputDisabled: true};
-  }
-  return {
-    canSave: status.available && Boolean(apiKey.trim()),
-    canRemove: status.saved,
-    inputDisabled: provider === 'OpenAI' && !status.available,
-  };
 }
 
 function KeyActions({

@@ -6,6 +6,7 @@
     "packages/interface/src/desktop.d.ts"
   ],
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "types": ["node"]
   }
 }
