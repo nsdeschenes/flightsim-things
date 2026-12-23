@@ -67,25 +67,24 @@ function airportIdentity(airport: Airport) {
   );
 }
 
-function preferredValue<T>(incoming: T | null, previous: T | null | undefined) {
-  return incoming ?? previous ?? null;
-}
-
 function mergeAirportMetadata(
   airport: Airport,
   previous: StoredAirport | undefined,
   simulator: SimulatorId
 ): StoredAirport {
+  if (!previous) {
+    return {...airport, simulator, nameEnriched: false};
+  }
   return {
     ...airport,
     simulator,
-    icaoCode: preferredValue(airport.icaoCode, previous?.icaoCode),
-    iataCode: preferredValue(airport.iataCode, previous?.iataCode),
-    name: previous?.nameEnriched ? previous.name : airport.name,
-    nameEnriched: previous?.nameEnriched ?? false,
-    elevationMeters: preferredValue(airport.elevationMeters, previous?.elevationMeters),
-    latitude: preferredValue(airport.latitude, previous?.latitude),
-    longitude: preferredValue(airport.longitude, previous?.longitude),
+    icaoCode: airport.icaoCode ?? previous.icaoCode,
+    iataCode: airport.iataCode ?? previous.iataCode,
+    name: previous.nameEnriched ? previous.name : airport.name,
+    nameEnriched: previous.nameEnriched,
+    elevationMeters: airport.elevationMeters ?? previous.elevationMeters,
+    latitude: airport.latitude ?? previous.latitude,
+    longitude: airport.longitude ?? previous.longitude,
   };
 }
 
