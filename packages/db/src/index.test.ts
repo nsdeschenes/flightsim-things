@@ -1,12 +1,15 @@
-import {mkdtemp, rm, stat} from 'node:fs/promises';
+import {cp, mkdtemp, readdir, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 import {sql} from 'drizzle-orm';
+import {drizzle} from 'drizzle-orm/tursodatabase/database';
+import {migrate} from 'drizzle-orm/tursodatabase/migrator';
 import {Effect} from 'effect';
 import {expect, test} from 'vitest';
 
 import {DatabaseError, openDatabase} from './index.js';
+import {addons} from './schema.js';
 
 const addon = {
   simulator: 'msfs2020' as const,
@@ -89,6 +92,63 @@ test('lazily migrates once, closes its scope, and preserves inventory across con
               second.db.all(sql`SELECT * FROM __drizzle_migrations`)
             )
           ).toEqual(first.migrations);
+        })
+      )
+    );
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('upgrading keeps XML names editable after metadata-only enrichment', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'flightsim-upgrade-'));
+  const path = join(directory, 'test.sqlite');
+  try {
+    const source = join(import.meta.dirname, '../drizzle');
+    const migrationsFolder = join(directory, 'legacy');
+    for (const name of await readdir(source)) {
+      if (name < '20261222203806_airport-name-source') {
+        await cp(join(source, name), join(migrationsFolder, name), {recursive: true});
+      }
+    }
+    const legacy = drizzle(path);
+    try {
+      await migrate(legacy, {migrationsFolder});
+      await legacy.insert(addons).values(addon);
+      await legacy.run(sql`
+        INSERT INTO airports
+          (simulator, folderName, sourceKey, icaoCode, name, latitude, longitude, elevationMeters)
+        VALUES
+          ('msfs2020', ${addon.folderName}, 'a.xml#airport:KAAA', 'KAAA', 'North', 45, -73, NULL),
+          ('msfs2020', ${addon.folderName}, 'b.xml#airport:KBBB', 'KBBB', 'South', NULL, NULL, 42),
+          ('msfs2020', ${addon.folderName}, 'services.spb', 'KCCC', 'Provider', NULL, NULL, NULL)
+      `);
+    } finally {
+      legacy.$client.close();
+    }
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const database = yield* openDatabase(path);
+          const {airports} = yield* database.getInventory('msfs2020');
+          const scanned = airports.map(airport => ({
+            ...airport,
+            name: airport.sourceKey === 'services.spb' ? null : 'Renamed',
+            latitude: null,
+            longitude: null,
+            elevationMeters: null,
+          }));
+          const result = yield* database.replaceInventory(
+            'msfs2020',
+            '/Community',
+            [addon],
+            scanned
+          );
+          expect(result.airports).toEqual([
+            {...airports[0], name: 'Renamed', latitude: 45, longitude: -73},
+            {...airports[1], name: 'Renamed', elevationMeters: 42},
+            {...airports[2], name: 'Provider'},
+          ]);
         })
       )
     );
