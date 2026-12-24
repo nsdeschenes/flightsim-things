@@ -182,6 +182,26 @@ Build before running the desktop test. On headless Linux, use
 explicitly set `SMOKE_NO_SANDBOX=1` for the test runner. Normal application launches
 keep the sandbox enabled. CI runs every check above, including the desktop smoke test.
 
+### Lightweight agent worktrees
+
+The Codex environment uses `pnpm install --frozen-lockfile --ignore-scripts` to
+skip install hooks, including Electron extraction, and still installs Prek.
+Use the same install command in a fresh worktree for static checks, unit tests,
+builds or browser-only tests. Run a normal `pnpm install --frozen-lockfile`
+before launching Electron, running the desktop suite or packaging.
+
+If a Linux x64 VM reports `Illegal instruction` during Electron extraction,
+formatting or lint, use a host that supports the pinned native binaries.
+For a one-off check with QEMU user mode installed, run just the affected tool
+under emulation. Keep the rest of the build native.
+
+```sh
+node_bin=$(node -p process.execPath)
+qemu-x86_64 -cpu max "$node_bin" packages/electron/node_modules/electron/install.js
+qemu-x86_64 -cpu max "$node_bin" node_modules/oxfmt/bin/oxfmt --check
+qemu-x86_64 -cpu max "$node_bin" node_modules/oxlint/bin/oxlint
+```
+
 ## Reference and license
 
 This foundation adapts the package layout and build conventions of

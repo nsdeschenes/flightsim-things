@@ -2,4 +2,4 @@ version = 1
 name = "Flightsim Things"
 
 [setup]
-script = 'pnpm install --frozen-lockfile && pnpm pre-commit:install --scope repo --hook-command "pnpm exec prek"'
+script = 'pnpm install --frozen-lockfile --ignore-scripts && pnpm pre-commit:install --scope repo --hook-command "pnpm exec prek"'
