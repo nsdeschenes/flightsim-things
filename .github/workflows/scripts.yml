@@ -19,7 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: pnpm install --frozen-lockfile
+      # The script tests use Node built-ins. Only the root lint and format tools need dependencies.
+      - run: pnpm --filter flightsim-things install --frozen-lockfile --ignore-scripts
       - run: pnpm exec oxfmt --check scripts
       - run: pnpm exec oxlint scripts
       - run: pnpm test:scripts
