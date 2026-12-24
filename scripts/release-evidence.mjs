@@ -1,10 +1,39 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync, readdirSync} from 'node:fs';
+import {closeSync, openSync, readFileSync, readdirSync, readSync} from 'node:fs';
 import {join} from 'node:path';
 import {checkVersions} from './release-version.mjs';
 import {releaseTarget, targets} from './release-targets.mjs';
-const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+function digest(path) {
+  const hash = createHash('sha256');
+  const buffer = Buffer.alloc(64 * 1024);
+  const file = openSync(path, 'r');
+  try {
+    let count;
+    while ((count = readSync(file, buffer)) > 0) {
+      hash.update(buffer.subarray(0, count));
+    }
+    return hash.digest('hex');
+  } finally {
+    closeSync(file);
+  }
+}
+
+export function requireWindowsX64(path) {
+  const file = openSync(path, 'r');
+  try {
+    const offset = Buffer.alloc(4);
+    const machine = Buffer.alloc(2);
+    assert.equal(readSync(file, offset, {position: 0x3c}), offset.length);
+    // The COFF machine field follows the four-byte PE signature.
+    const position = offset.readUInt32LE() + 4;
+    assert.equal(readSync(file, machine, {position}), machine.length);
+    assert.equal(machine.readUInt16LE(), 0x8664, 'Require an x64 PE executable');
+  } finally {
+    closeSync(file);
+  }
+}
+
 export function installerIdentity(id, directory = 'release') {
   const target = releaseTarget(id);
   const filename = target.artifactName.replace('${version}', checkVersions());

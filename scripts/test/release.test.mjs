@@ -12,6 +12,7 @@ import {
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {test} from 'node:test';
+import {requireWindowsX64} from '../release-evidence.mjs';
 
 const scripts = resolve('scripts');
 const commit = 'a'.repeat(40);
@@ -92,6 +93,35 @@ function packageFixture(cwd) {
     return {directory, proof, report, bytes};
   });
 }
+test('staging hashes full chunks and a partial final chunk', () =>
+  fixture(cwd => {
+    const [{directory, proof, report}] = packageFixture(cwd);
+    const bytes = Buffer.alloc(128 * 1024 + 1, 0x42);
+    bytes[bytes.length - 1] = 0xff;
+    writeFileSync(join(directory, report.installer.filename), bytes);
+    report.installer.sha256 = createHash('sha256').update(bytes).digest('hex');
+    writeFileSync(proof, JSON.stringify(report));
+    command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit});
+    command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: commit});
+  }));
+
+test('Windows architecture check follows the PE offset and rejects short reads', () =>
+  fixture(cwd => {
+    const path = join(cwd, 'app.exe');
+    const bytes = Buffer.alloc(518);
+    bytes.writeUInt32LE(512, 0x3c);
+    bytes.writeUInt16LE(0x8664, 516);
+    writeFileSync(path, bytes);
+    requireWindowsX64(path);
+    bytes.writeUInt16LE(0xaa64, 516);
+    writeFileSync(path, bytes);
+    assert.throws(() => requireWindowsX64(path), /x64 PE/);
+    for (const length of [60, 517]) {
+      writeFileSync(path, bytes.subarray(0, length));
+      assert.throws(() => requireWindowsX64(path));
+    }
+  }));
+
 test('staging and publication preserve the complete native tested installer set', () =>
   fixture(cwd => {
     const packages = packageFixture(cwd);
