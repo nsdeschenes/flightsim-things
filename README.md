@@ -150,6 +150,13 @@ directory. The database closes when its Effect scope ends.
 
 ## Commands
 
+Run `pnpm check:serial` on memory-constrained hosts or when sharing a machine
+with other worktrees. It builds the shared packages once, checks types in each
+package and the desktop tests in sequence, then runs Vitest with one worker.
+Test files stay isolated. This can take longer on an idle machine. Run it on its
+own so other builds do not compete for memory or rewrite the same outputs.
+Formatting, lint, React Doctor, Fallow and desktop smoke tests remain separate.
+
 | Command             | Result                                                                      |
 | ------------------- | --------------------------------------------------------------------------- |
 | `pnpm build`        | Builds contract and db declarations, main, preload, and renderer            |

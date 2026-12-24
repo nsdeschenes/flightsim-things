@@ -30,6 +30,7 @@
     "fallow:check": "pnpm build:shared && pnpm run fallow:scan",
     "fallow:scan": "fallow --fail-on-issues",
     "fallow:staged": "fallow audit --staged",
+    "check:serial": "pnpm build:shared && pnpm -r --workspace-concurrency=1 typecheck && tsc --noEmit -p tsconfig.json && pnpm -r --workspace-concurrency=1 test --maxWorkers=1",
     "pre-commit:run": "prek run",
     "pre-commit:install": "prek install"
   },
