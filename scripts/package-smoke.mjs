@@ -11,7 +11,11 @@ import {
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {_electron as electron} from '@playwright/test';
-import {installerIdentity, requireCommit} from './release-evidence.mjs';
+import {
+  installerIdentity,
+  requireCommit,
+  requireWindowsX64,
+} from './release-evidence.mjs';
 import {releaseTarget} from './release-targets.mjs';
 rmSync('release/package-proof.json', {force: true});
 const commit = requireCommit(
@@ -81,12 +85,7 @@ try {
     );
     resourcesDirectory = join(appDirectory, 'resources');
     executablePath = join(appDirectory, 'Flightsim Things.exe');
-    const binary = readFileSync(executablePath);
-    assert.equal(
-      binary.readUInt16LE(binary.readUInt32LE(0x3c) + 4),
-      0x8664,
-      'Require an x64 PE executable'
-    );
+    requireWindowsX64(executablePath);
   }
 
   assert.equal(
