@@ -149,7 +149,7 @@ test('portaled menus, tooltips and map markers inherit the shared palette', asyn
 });
 
 for (const width of [390, 1280]) {
-  test(`production routes fit a ${width}px viewport`, async ({page}, testInfo) => {
+  test(`Vite routes fit a ${width}px viewport`, async ({page}, testInfo) => {
     await page.setViewportSize({width, height: 900});
     for (const route of ['/', '/scenery', '/flights', '/settings']) {
       await page.goto(`http://127.0.0.1:5173/#${route}`);

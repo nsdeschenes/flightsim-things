@@ -177,7 +177,13 @@ type-checks the workspace, and runs React Doctor and a full Fallow scan.
 It stops at the first failed command. Run `pnpm pre-commit:run` to check staged
 changes manually. Desktop CI runs the same static checks on Linux.
 
-Build before running the desktop test. On headless Linux, use
+Build before running the full desktop suite. Electron tests in `tests/desktop.spec.ts`
+run against both the built renderer and Vite. Browser-only tests run once against
+Vite. For a focused check, use `pnpm test:desktop --project=production` to launch
+only the built app, or `pnpm test:desktop tests/scenery.spec.ts` to exercise one
+browser suite after `pnpm build:shared`.
+
+On headless Linux, use
 `xvfb-run -a pnpm test:desktop`. Containers that cannot use Chromium's sandbox can
 explicitly set `SMOKE_NO_SANDBOX=1` for the test runner. Normal application launches
 keep the sandbox enabled. CI runs every check above, including the desktop smoke test.
