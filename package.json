@@ -14,6 +14,7 @@
     "dev:demo": "pnpm dev -- --demo",
     "start": "pnpm --filter @flightsim-things/electron start",
     "test": "pnpm build:shared && pnpm test:unit",
+    "test:source": "vitest run --config vitest.source.config.ts",
     "test:unit": "pnpm --filter @flightsim-things/db test && pnpm --filter @flightsim-things/electron test",
     "test:desktop": "playwright test",
     "typecheck": "pnpm build:shared && pnpm -r typecheck && tsc --noEmit -p tsconfig.json",

@@ -3,6 +3,7 @@
   "include": [
     "tests/**/*.ts",
     "playwright.config.ts",
+    "vitest.source.config.ts",
     "packages/interface/src/desktop.d.ts"
   ],
   "compilerOptions": {

@@ -172,6 +172,12 @@ Formatting, lint, React Doctor, Fallow and desktop smoke tests remain separate.
 | `pnpm fmt`          | Formats source and configuration with Oxfmt                                 |
 | `pnpm fmt:check`    | Checks formatting                                                           |
 
+For a quick unit test while editing, run `pnpm test:source preload` or pass
+another Vitest file filter. Without a filter, `pnpm test:source` runs both
+unit suites in one Vitest process. It loads contract and db from source, so
+you can run it before building or immediately after changing either package.
+Use `pnpm test` to verify the built package entry points as well.
+
 To run static checks, unit tests and a production build together, use
 `pnpm check:static && pnpm test:unit && pnpm build:app`. This builds the shared
 packages once, as desktop CI does. After editing the contract or database, rerun
