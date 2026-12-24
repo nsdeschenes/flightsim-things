@@ -12,10 +12,16 @@
     },
     "./flights": {
       "types": "./dist/flights.d.ts",
+      "browser": {
+        "development": "./src/flights.ts"
+      },
       "import": "./dist/flights.js"
     },
     "./openai": {
       "types": "./dist/openai.d.ts",
+      "browser": {
+        "development": "./src/openai.ts"
+      },
       "import": "./dist/openai.js"
     },
     "./tables": {
