@@ -72,10 +72,14 @@ jobs:
         env:
           FALLOW_TELEMETRY_DISABLED: '1'
         run: pnpm run check:static
-      - run: pnpm test
+      # On Linux, check:static already builds the shared packages during typecheck.
+      - name: Build shared packages
+        if: runner.os != 'Linux'
+        run: pnpm build:shared
+      - run: pnpm test:unit
       - name: Build the same-commit application
         run: |
-          pnpm build
+          pnpm build:app
           git rev-parse HEAD > "$RUNNER_TEMP/build.commit"
       - name: Install desktop runtime dependencies
         if: runner.os == 'Linux'

@@ -16,7 +16,8 @@ Installation downloads Electron through `install-electron`. Linux needs Electron
 system libraries and a graphical session. The native Turso driver supports Linux x64
 and arm64, Windows x64, and macOS arm64. Intel macOS needs a different driver.
 
-`pnpm dev` builds the workspace, starts Vite on `127.0.0.1:5173`, and opens Electron.
+`pnpm dev` builds the shared packages, main process and preload, then opens
+Electron with Vite on `127.0.0.1:5173`. It skips the production renderer build.
 React and StyleX changes update through Vite. Restart `pnpm dev` after changing the
 main process, preload, contract, or database package. Stop both processes with Ctrl+C.
 Opening Vite in a browser displays a message to open the desktop app.
@@ -163,6 +164,12 @@ directory. The database closes when its Effect scope ends.
 | `pnpm lint`         | Runs Oxlint                                                                 |
 | `pnpm fmt`          | Formats source and configuration with Oxfmt                                 |
 | `pnpm fmt:check`    | Checks formatting                                                           |
+
+To run static checks, unit tests and a production build together, use
+`pnpm check:static && pnpm test:unit && pnpm build:app`. This builds the shared
+packages once, as desktop CI does. After editing the contract or database, rerun
+`pnpm build:shared` before using those last two commands. Standalone `pnpm test`
+and `pnpm build` always refresh the shared packages.
 
 When creating a worktree in Codex, select the **Flightsim Things** local
 environment to install dependencies and enable Prek automatically. The hook is
