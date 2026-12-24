@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@flightsim-things/contract": ["./packages/contract/src/index.ts"],
+      "@flightsim-things/contract/flights": ["./packages/contract/src/flights.ts"],
+      "@flightsim-things/contract/openai": ["./packages/contract/src/openai.ts"],
+      "@flightsim-things/contract/tables": ["./packages/contract/src/tables.ts"],
+      "@flightsim-things/db": ["./packages/db/src/index.ts"]
+    }
+  }
+}
