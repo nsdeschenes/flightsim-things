@@ -186,9 +186,12 @@ keep the sandbox enabled. CI runs every check above, including the desktop smoke
 
 The Codex environment uses `pnpm install --frozen-lockfile --ignore-scripts` to
 skip install hooks, including Electron extraction, and still installs Prek.
-Use the same install command in a fresh worktree for static checks, unit tests,
-builds or browser-only tests. Run a normal `pnpm install --frozen-lockfile`
-before launching Electron, running the desktop suite or packaging.
+This is enough for static checks, unit tests, builds and browser-only tests.
+
+Before launching Electron, running the desktop suite or packaging, run
+`pnpm run postinstall` from the repository root to install Electron explicitly.
+Repeating `pnpm install --frozen-lockfile` can skip this step when dependencies
+are unchanged.
 
 If a Linux x64 VM reports `Illegal instruction` during Electron extraction,
 formatting or lint, use a host that supports the pinned native binaries.
