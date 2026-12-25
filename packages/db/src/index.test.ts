@@ -177,14 +177,56 @@ test('rolls back a failed inventory replacement and keeps the connection usable'
         const previous = yield* database.replaceInventory('msfs2020', '/Community', [
           addon,
         ]);
+        const packages = Array.from({length: 161}, (_, i) => ({
+          ...addon,
+          folderName: `package-${i}`,
+        }));
         const failure = yield* database
-          .replaceInventory('msfs2020', '/Broken', [{...addon, name: 'Partial'}, addon])
+          .replaceInventory('msfs2020', '/Broken', [...packages, packages[0]])
           .pipe(Effect.flip);
         expect(failure).toBeInstanceOf(DatabaseError);
         expect(failure.operation).toBe('insert addon');
         expect(yield* database.getInventory('msfs2020')).toEqual(previous);
         yield* database.saveCommunityPath('msfs2020', '/Updated');
         expect((yield* database.getInventory('msfs2020')).communityPath).toBe('/Updated');
+      })
+    )
+  );
+});
+
+test('keeps partial batches and rolls back earlier batches on a duplicate airport', async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const database = yield* openDatabase(':memory:');
+        const packages = Array.from({length: 161}, (_, i) => ({
+          ...addon,
+          folderName: `scenery-${i}`,
+        }));
+        const airports = packages.map(({simulator, folderName}) => ({
+          simulator,
+          folderName,
+          sourceKey: 'airport.xml',
+          icaoCode: 'KAAA',
+          iataCode: null,
+          name: folderName,
+          elevationMeters: null,
+          latitude: null,
+          longitude: null,
+        }));
+        const previous = yield* database.replaceInventory(
+          'msfs2020',
+          '/Community',
+          packages,
+          airports
+        );
+        expect(previous.addons).toHaveLength(packages.length);
+        expect(previous.airports).toHaveLength(airports.length);
+        const failure = yield* database
+          .replaceInventory('msfs2020', '/Broken', [addon], [...airports, airports[0]])
+          .pipe(Effect.flip);
+        expect(failure.operation).toBe('insert airport');
+        expect(yield* database.getInventory('msfs2020')).toEqual(previous);
       })
     )
   );
