@@ -9,7 +9,6 @@ import type {Scope} from 'effect';
 
 import {simulators} from '@flightsim-things/contract';
 import type {
-  Addon,
   Airport,
   Flight,
   FlightDraft,
@@ -19,6 +18,9 @@ import type {
 } from '@flightsim-things/contract';
 
 import * as schema from './schema.js';
+
+const addonColumns = Struct.omit(getColumns(schema.addons), ['manifestJson']);
+export type ScannedAddon = typeof schema.addons.$inferSelect;
 
 const airportColumns = Struct.omit(getColumns(schema.airports), [
   'nameEnriched',
@@ -148,7 +150,7 @@ export function openDatabase(
         );
         const addons = yield* native('read addons', () =>
           db
-            .select()
+            .select(addonColumns)
             .from(schema.addons)
             .where(eq(schema.addons.simulator, simulator))
             .orderBy(schema.addons.name, schema.addons.folderName)
@@ -374,7 +376,7 @@ export interface AddonDatabase {
   replaceInventory(
     simulator: SimulatorId,
     scannedPath: string,
-    addons: Addon[],
+    addons: ScannedAddon[],
     airports?: Airport[],
     incompleteAirportFolders?: string[]
   ): Effect.Effect<SimulatorInventory, DatabaseError>;

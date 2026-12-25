@@ -72,7 +72,6 @@ test('scans real packages and links, persists metadata and reconciles each simul
         version: '1.2.3',
         creator: 'Test Creator',
         contentType: 'AIRCRAFT',
-        manifestJson: await readFile(join(linked, 'manifest.json'), 'utf8'),
       },
       {
         simulator: 'msfs2020',
@@ -82,10 +81,6 @@ test('scans real packages and links, persists metadata and reconciles each simul
         version: '1.2.3',
         creator: 'Test Creator',
         contentType: 'AIRCRAFT',
-        manifestJson: await readFile(
-          join(community, 'aircraft', 'manifest.json'),
-          'utf8'
-        ),
       },
       {
         simulator: 'msfs2020',
@@ -95,8 +90,19 @@ test('scans real packages and links, persists metadata and reconciles each simul
         version: null,
         creator: null,
         contentType: null,
-        manifestJson: '{}',
       },
+    ]);
+    expect(
+      await database.db.all('SELECT manifestJson FROM addons ORDER BY name')
+    ).toEqual([
+      {manifestJson: await readFile(join(linked, 'manifest.json'), 'utf8')},
+      {
+        manifestJson: await readFile(
+          join(community, 'aircraft', 'manifest.json'),
+          'utf8'
+        ),
+      },
+      {manifestJson: '{}'},
     ]);
     expect(first.warnings.map(warning => warning.folderName)).toEqual([
       'broken',
@@ -129,9 +135,13 @@ test('scans real packages and links, persists metadata and reconciles each simul
       'Sample Aircraft',
       'missing-title',
     ]);
-    expect(JSON.parse(msfs2020.addons[0].manifestJson).dependencies).toEqual([
-      {name: 'base-package', package_version: '1.0.0'},
-    ]);
+    expect(
+      await database.db.get(
+        "SELECT manifestJson FROM addons WHERE simulator = 'msfs2020' AND folderName = 'aircraft'"
+      )
+    ).toEqual({
+      manifestJson: await readFile(join(community, 'aircraft', 'manifest.json'), 'utf8'),
+    });
     await rm(join(community, 'aircraft'), {recursive: true});
     await rm(join(community, 'missing-title'), {recursive: true});
     const empty = await Effect.runPromise(createAddonLibrary(database).scan('msfs2020'));
@@ -306,10 +316,11 @@ test('falls back from malformed overrides, accepts sparse manifests, and preserv
       version: null,
       creator: null,
       contentType: 'SCENERY',
-      manifestJson:
-        '{"title":" ","content_type":"SCENERY","creator":42,"package_version":[]}',
     },
   ]);
+  expect(await database.db.get('SELECT manifestJson FROM addons')).toEqual({
+    manifestJson: await readFile(join(downloaded, 'manifest.json'), 'utf8'),
+  });
   expect(scanned.inventory.airports).toEqual([]);
   expect(scanned.warnings.map(warning => warning.folderName)).toEqual(['Override']);
   await rm(official, {recursive: true});
