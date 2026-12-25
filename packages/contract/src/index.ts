@@ -50,7 +50,7 @@ export type Addon = typeof addonSchema.Type;
 const airportSchema = createSelectSchema(airports, {
   simulator: simulatorIdSchema,
 })
-  .mapFields(Struct.omit(['nameEnriched']))
+  .mapFields(Struct.omit(['nameEnriched', 'iataEnriched']))
   .mapFields(Struct.map(Schema.mutableKey));
 export type Airport = typeof airportSchema.Type;
 

@@ -38,8 +38,8 @@ import {validate} from './errors.js';
 import {parseFlightDraft, parseStatusChange} from './flights.js';
 import {importSimBrief} from './simbrief.js';
 
-const development = process.argv.includes('--dev');
-const demo = development && process.argv.includes('--demo') && !app.isPackaged;
+const development = !app.isPackaged && process.argv.includes('--dev');
+const demo = development && process.argv.includes('--demo');
 if (demo) {
   const profilePath = join(app.getPath('userData'), 'demo');
   mkdirSync(profilePath, {recursive: true});

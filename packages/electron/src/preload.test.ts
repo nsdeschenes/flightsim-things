@@ -192,6 +192,14 @@ test.each(calls)('$name rejects an invalid IPC response', async call => {
   await expect(call.run(desktop)).rejects.toThrow();
 });
 
+test('normalizes enrichment errors without a progress listener', async () => {
+  transport.invoke.mockRejectedValueOnce(
+    new Error("Error invoking remote method 'airports:enrich': OpenAipError: Offline")
+  );
+  await expect(desktop.enrichAirports('msfs2020')).rejects.toThrow(/^Offline$/);
+  expect(transport.events.listenerCount('airports:progress')).toBe(0);
+});
+
 test('delivers valid progress only to its request and stops on success or failure', async () => {
   const first = vi.fn();
   const second = vi.fn();

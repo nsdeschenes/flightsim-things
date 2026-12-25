@@ -148,6 +148,7 @@ const requestPage = Effect.fn(function* (
   url.searchParams.set('page', String(page));
   url.searchParams.set('limit', '100');
   url.searchParams.set('fields', '_id,name,icaoCode,iataCode,geometry,elevation');
+  const timeoutMessage = 'OpenAIP airport request timed out. Retry enrichment.';
   const timeout = AbortSignal.timeout(30_000);
   const response = yield* Effect.tryPromise({
     try: signal =>
@@ -159,7 +160,7 @@ const requestPage = Effect.fn(function* (
     catch: () =>
       new OpenAipError({
         message: timeout.aborted
-          ? 'OpenAIP airport request timed out. Retry enrichment.'
+          ? timeoutMessage
           : 'Could not request OpenAIP airports. Check your connection and retry.',
       }),
   });
@@ -177,7 +178,9 @@ const requestPage = Effect.fn(function* (
     try: () => response.json(),
     catch: () =>
       new OpenAipError({
-        message: 'OpenAIP returned invalid JSON. No airports were updated.',
+        message: timeout.aborted
+          ? timeoutMessage
+          : 'OpenAIP returned invalid JSON. No airports were updated.',
       }),
   });
   return yield* validate(() => parsePage(json)).pipe(

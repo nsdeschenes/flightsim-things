@@ -166,7 +166,7 @@ test('failed scans and database writes preserve the previous inventory, and queu
     await expect(
       Effect.runPromise(
         database.replaceInventory('msfs2020', community, [
-          previous.addons[0],
+          {...previous.addons[0], name: 'Partial'},
           previous.addons[0],
         ])
       )
@@ -395,6 +395,27 @@ test('keeps custom Community containers and refuses a Packages root belonging on
       ...scanned.inventory,
       communityPath: wrongRoot,
     });
+    const mixed = join(directory, 'Packages');
+    await writePackage(join(mixed, 'Community'), 'local', 'Local package');
+    await symlink(
+      join(directory, 'missing'),
+      join(mixed, 'Official2024'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
+    await Effect.runPromise(library.saveCommunityPath('msfs2020', mixed));
+    const result = await Effect.runPromise(library.scan('msfs2020'));
+    expect(result.inventory.addons.map(addon => addon.name)).toEqual(['Local package']);
+
+    const standalone = join(directory, 'Standalone');
+    await writePackage(standalone, 'Official2024', 'Standalone package');
+    await Effect.runPromise(library.saveCommunityPath('msfs2020', standalone));
+    const initial = await Effect.runPromise(library.scan('msfs2020'));
+    expect(initial.inventory.addons.map(addon => addon.name)).toEqual([
+      'Standalone package',
+    ]);
+    await mkdir(join(standalone, 'Community'));
+    const rescanned = await Effect.runPromise(library.scan('msfs2020'));
+    expect(rescanned.inventory.addons).toEqual(initial.inventory.addons);
   } finally {
     await Effect.runPromise(Scope.close(scope, Exit.void));
     await rm(directory, {recursive: true, force: true});

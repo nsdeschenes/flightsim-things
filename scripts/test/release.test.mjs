@@ -12,6 +12,7 @@ import {
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {test} from 'node:test';
+import {parse} from 'yaml';
 import {requireWindowsX64} from '../release-evidence.mjs';
 
 const scripts = resolve('scripts');
@@ -36,16 +37,17 @@ function fixture(run) {
     rmSync(cwd, {recursive: true, force: true});
   }
 }
-function command(cwd, name, env = {}, success = true) {
+function command(cwd, name, env = {}, expectedFailure) {
   const result = spawnSync(process.execPath, [join(scripts, name)], {
     cwd,
     env: {...process.env, ...env},
     encoding: 'utf8',
   });
-  if (success) {
-    assert.equal(result.status, 0, result.stderr);
-  } else {
-    assert.notEqual(result.status, 0);
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  assert.equal(result.status, expectedFailure ? 1 : 0, result.stderr);
+  if (expectedFailure) {
+    assert.match(result.stderr, expectedFailure);
   }
   return result;
 }
@@ -61,12 +63,27 @@ test('Craft bump synchronizes every manifest and retains metadata', () =>
       scripts: {build: 'echo build'},
     });
     for (const version of ['', 'v1.2.3', '01.2.3', '1.2.3-beta', '1.2', '1; echo bad']) {
-      command(cwd, 'bump-version.mjs', {CRAFT_NEW_VERSION: version}, false);
+      command(
+        cwd,
+        'bump-version.mjs',
+        {CRAFT_NEW_VERSION: version},
+        /Use a stable version without v/
+      );
       assert.equal(JSON.parse(readFileSync(join(cwd, 'package.json'))).version, '1.2.3');
     }
-    command(cwd, 'check-release-version.mjs', {VERSION: '1.2.4'}, false);
+    command(
+      cwd,
+      'check-release-version.mjs',
+      {VERSION: '1.2.4'},
+      /^AssertionError .*: package\.json must use 1\.2\.4/m
+    );
     writeFileSync(join(cwd, 'packages/app/package.json'), '{"version":"0.1.0"}');
-    command(cwd, 'check-release-version.mjs', {VERSION: '1.2.3'}, false);
+    command(
+      cwd,
+      'check-release-version.mjs',
+      {VERSION: '1.2.3'},
+      /packages\/app\/package\.json must use 1\.2\.3/
+    );
   }));
 
 const installers = [
@@ -152,28 +169,41 @@ test('staging and publication preserve the complete native tested installer set'
         .map(({report}) => `${report.installer.sha256}  ${report.installer.filename}\n`)
         .join('')
     );
-    command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: 'abc'}, false);
-    command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: 'b'.repeat(40)}, false);
+    command(
+      cwd,
+      'verify-release-assets.mjs',
+      {RELEASE_SHA: 'abc'},
+      /Require a full commit SHA/
+    );
+    command(
+      cwd,
+      'verify-release-assets.mjs',
+      {RELEASE_SHA: 'b'.repeat(40)},
+      /Proof commit must match/
+    );
   }));
 test('staging rejects failed, foreign or modified native proof records', () =>
   fixture(cwd => {
     const packages = packageFixture(cwd);
     for (const {proof, report} of packages) {
-      for (const patch of [
-        {status: 'failed'},
-        {commit: 'b'.repeat(40)},
-        {target: 'wrong-target'},
-        {runtime: {...report.runtime, arch: 'wrong'}},
-        {runtime: {...report.runtime, platform: 'wrong'}},
-        {installer: {...report.installer, sha256: 'bad'}},
-        {installer: {...report.installer, filename: 'foreign'}},
+      for (const [patch, reason] of [
+        [{status: 'failed'}, /Require a passed package proof/],
+        [{commit: 'b'.repeat(40)}, /Proof commit must match/],
+        [{target: 'wrong-target'}, /Proof target must match/],
+        [{runtime: {...report.runtime, arch: 'wrong'}}, /Proof runtime must match/],
+        [{runtime: {...report.runtime, platform: 'wrong'}}, /Proof runtime must match/],
+        [{installer: {...report.installer, sha256: 'bad'}}, /Installer bytes must match/],
+        [
+          {installer: {...report.installer, filename: 'foreign'}},
+          /Installer bytes must match/,
+        ],
       ]) {
         writeFileSync(proof, JSON.stringify({...report, ...patch}));
-        command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit}, false);
+        command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit}, reason);
       }
       writeFileSync(proof, JSON.stringify(report));
     }
-    command(cwd, 'stage-release.mjs', {GITHUB_SHA: 'abc'}, false);
+    command(cwd, 'stage-release.mjs', {GITHUB_SHA: 'abc'}, /Require a full commit SHA/);
   }));
 for (const [target, , , filename] of installers) {
   test(`publication rejects missing, foreign, duplicate or modified ${target} proofs and assets`, () =>
@@ -185,22 +215,25 @@ for (const [target, , , filename] of installers) {
       const index = reports.findIndex(report => report.target === target);
       const report = reports[index];
       const manifest = join(cwd, 'release/assets/package-proofs.json');
-      const fail = () =>
-        command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: commit}, false);
-      for (const patch of [
-        {status: 'failed'},
-        {commit: 'b'.repeat(40)},
-        {target: 'wrong-target'},
-        {runtime: {...report.runtime, arch: 'wrong'}},
-        {runtime: {...report.runtime, platform: 'wrong'}},
-        {installer: {...report.installer, sha256: 'bad'}},
-        {installer: {...report.installer, filename: 'foreign'}},
+      const fail = reason =>
+        command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: commit}, reason);
+      for (const [patch, reason] of [
+        [{status: 'failed'}, /Require a passed package proof/],
+        [{commit: 'b'.repeat(40)}, /Proof commit must match/],
+        [{target: 'wrong-target'}, /Require exactly one native proof/],
+        [{runtime: {...report.runtime, arch: 'wrong'}}, /Proof runtime must match/],
+        [{runtime: {...report.runtime, platform: 'wrong'}}, /Proof runtime must match/],
+        [{installer: {...report.installer, sha256: 'bad'}}, /Installer bytes must match/],
+        [
+          {installer: {...report.installer, filename: 'foreign'}},
+          /Installer bytes must match/,
+        ],
       ]) {
         writeFileSync(
           manifest,
           JSON.stringify(reports.with(index, {...report, ...patch}))
         );
-        fail();
+        fail(reason);
       }
       for (const invalid of [
         {},
@@ -209,31 +242,35 @@ for (const [target, , , filename] of installers) {
         reports.with(index, reports[(index + 1) % reports.length]),
       ]) {
         writeFileSync(manifest, JSON.stringify(invalid));
-        fail();
+        fail(
+          Array.isArray(invalid)
+            ? /Require exactly one native proof/
+            : /Require a native proof array/
+        );
       }
       rmSync(manifest);
-      fail();
+      fail(/ENOENT.*package-proofs\.json/);
       writeFileSync(manifest, JSON.stringify(reports));
       const asset = join(cwd, 'release/assets', filename);
       writeFileSync(asset, 'changed installer');
-      fail();
+      fail(/Installer bytes must match/);
       rmSync(asset);
-      fail();
+      fail(/Require exactly one installer/);
       const {bytes} = packages[index];
       writeFileSync(asset, bytes);
       const foreign = join(cwd, 'release/assets', filename.replace('0.1.0', '0.2.0'));
       writeFileSync(foreign, bytes);
-      fail();
+      fail(/Require exactly one installer/);
       rmSync(foreign);
       const extra = join(cwd, 'release/assets/extra.json');
       writeFileSync(extra, '{}');
-      fail();
+      fail(/Require only the expected release assets/);
       rmSync(extra);
       const checksum = join(cwd, 'release/assets/SHA256SUMS');
       writeFileSync(checksum, 'forged');
-      fail();
+      fail(/Checksums must match/);
       rmSync(checksum);
-      fail();
+      fail(/Require only the expected release assets/);
     }));
 }
 
@@ -244,32 +281,51 @@ for (const [target, , , filename] of installers) {
       const {directory, proof, report, bytes} = packages.find(
         ({report}) => report.target === target
       );
-      const fail = () => command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit}, false);
+      const fail = reason =>
+        command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit}, reason);
       rmSync(proof);
-      fail();
+      fail(/Require only the installer and its proof/);
       writeFileSync(proof, JSON.stringify(report));
       rmSync(join(directory, filename));
-      fail();
+      fail(/Require exactly one installer/);
       writeFileSync(join(directory, filename), 'changed installer');
-      fail();
+      fail(/Installer bytes must match/);
       writeFileSync(join(directory, filename), bytes);
       const duplicate = join(directory, filename.replace('0.1.0', '0.2.0'));
       writeFileSync(duplicate, bytes);
-      fail();
+      fail(/Require exactly one installer/);
       rmSync(duplicate);
       rmSync(join(directory, filename));
       writeFileSync(duplicate, bytes);
-      fail();
+      fail(/Require exactly one installer/);
       rmSync(directory, {recursive: true});
-      fail();
+      fail(/Require exactly the full target set/);
     }));
 }
 test('release rejects an unexpected or duplicated target directory', () =>
   fixture(cwd => {
     packageFixture(cwd);
     mkdirSync(join(cwd, 'release/tested/duplicate-linux-arm64'));
-    command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit}, false);
+    command(
+      cwd,
+      'stage-release.mjs',
+      {GITHUB_SHA: commit},
+      /Require exactly the full target set/
+    );
   }));
+
+function craftPattern(value) {
+  const match = /^\/(.+)\/([a-z]*)$/s.exec(value);
+  assert.ok(match, 'Expected a slash-delimited Craft pattern');
+  return new RegExp(match[1], match[2]);
+}
+
+test('Craft patterns require both delimiters and respect regular expression flags', () => {
+  assert.throws(() => craftPattern('/^SHA256SUMS$'), /slash-delimited/);
+  assert.throws(() => craftPattern('^SHA256SUMS$/'), /slash-delimited/);
+  assert.throws(() => craftPattern('/^SHA256SUMS$/xyz'), SyntaxError);
+  assert.ok(craftPattern('/^sha256sums$/i').test('SHA256SUMS'));
+});
 
 test('Craft requires and publishes every registered target and its acceptance context', () => {
   const targets = JSON.parse(readFileSync(join(scripts, 'release-targets.json'), 'utf8'));
@@ -278,14 +334,21 @@ test('Craft requires and publishes every registered target and its acceptance co
     'linux-arm64',
     'win32-x64',
   ]);
-  const craft = readFileSync(join(scripts, '../.craft.yml'), 'utf8');
-  const required = [
-    ...craft
-      .split('requireNames:')[1]
-      .split('targets:')[0]
-      .matchAll(/  - \/(.+)\/\n/g),
-  ].map(match => new RegExp(match[1]));
-  const included = new RegExp(craft.match(/includeNames: \/(.+)\//)[1]);
+  const readYaml = path => parse(readFileSync(join(scripts, '..', path), 'utf8'));
+  const craft = readYaml('.craft.yml');
+  const {acceptance, stage} = readYaml('.github/workflows/desktop.yml').jobs;
+  const {scripts: tooling} = readYaml('.github/workflows/scripts.yml').jobs;
+  const contexts = Object.keys(targets).map(id =>
+    acceptance.name.replace('${{ matrix.id }}', id)
+  );
+  assert.deepEqual(
+    craft.statusProvider.config.contexts.toSorted(),
+    [...contexts, stage.name, tooling.name].sort()
+  );
+  const required = craft.requireNames.map(craftPattern);
+  const included = craftPattern(
+    craft.targets.find(target => target.name === 'github').includeNames
+  );
   const expected = [...installers.map(([, , , filename]) => filename), 'SHA256SUMS'];
   assert.equal(required.length, expected.length);
   for (const name of expected) {
@@ -307,8 +370,7 @@ test('Craft requires and publishes every registered target and its acceptance co
     );
     assert.equal(included.test(name), false, name);
   }
-  for (const [id, target] of Object.entries(targets)) {
-    assert.ok(craft.includes(`- ${id} build and acceptance\n`));
+  for (const target of Object.values(targets)) {
     assert.ok(expected.includes(target.artifactName.replace('${version}', '0.1.0')));
   }
 });

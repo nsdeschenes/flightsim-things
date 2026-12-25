@@ -20,7 +20,10 @@ import type {
 
 import * as schema from './schema.js';
 
-const airportColumns = Struct.omit(getColumns(schema.airports), ['nameEnriched']);
+const airportColumns = Struct.omit(getColumns(schema.airports), [
+  'nameEnriched',
+  'iataEnriched',
+]);
 type StoredAirport = typeof schema.airports.$inferSelect;
 
 export type AirportMetadata = Partial<
@@ -73,13 +76,15 @@ function mergeAirportMetadata(
   simulator: SimulatorId
 ): StoredAirport {
   if (!previous) {
-    return {...airport, simulator, nameEnriched: false};
+    return {...airport, simulator, nameEnriched: false, iataEnriched: false};
   }
+  const iataEnriched = airport.iataCode === null && previous.iataEnriched;
   return {
     ...airport,
     simulator,
     icaoCode: airport.icaoCode ?? previous.icaoCode,
-    iataCode: airport.iataCode ?? previous.iataCode,
+    iataCode: iataEnriched ? previous.iataCode : airport.iataCode,
+    iataEnriched,
     name: previous.nameEnriched ? previous.name : airport.name,
     nameEnriched: previous.nameEnriched,
     elevationMeters: airport.elevationMeters ?? previous.elevationMeters,
@@ -264,7 +269,12 @@ export function openDatabase(
                 incompleteAirportFolders.includes(airport.folderName) &&
                 unchangedFolders.has(airport.folderName)
             );
-            for (const airport of [...retained, ...airports]) {
+            for (const airport of retained) {
+              yield* native('insert airport', () =>
+                db.insert(schema.airports).values(airport)
+              );
+            }
+            for (const airport of airports) {
               const previous = previousAirports.find(
                 row =>
                   unchangedFolders.has(airport.folderName) &&
@@ -305,6 +315,10 @@ export function openDatabase(
                     .update(schema.airports)
                     .set({
                       ...metadata,
+                      iataEnriched:
+                        metadata.iataCode === undefined
+                          ? undefined
+                          : metadata.iataCode !== null,
                       nameEnriched:
                         metadata.name === undefined ? undefined : metadata.name !== null,
                     })

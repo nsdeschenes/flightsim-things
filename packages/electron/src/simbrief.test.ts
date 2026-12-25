@@ -175,3 +175,20 @@ test('normalizes manual flights and rejects invalid or privileged IPC fields', (
   expect(() => parseStatusChange({id: -1, status: 'planned'})).toThrow();
   expect(() => parseStatusChange({id: 3, status: 'unknown'})).toThrow();
 });
+
+test('reports a SimBrief timeout while reading the response body', async () => {
+  const controller = new AbortController();
+  const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+  try {
+    const response = Response.json({});
+    vi.spyOn(response, 'json').mockImplementation(async () => {
+      controller.abort();
+      throw new Error('aborted');
+    });
+    await expect(
+      Effect.runPromise(importSimBrief('12345', async () => response))
+    ).rejects.toMatchObject({message: 'SimBrief timed out. Try again.'});
+  } finally {
+    timer.mockRestore();
+  }
+});

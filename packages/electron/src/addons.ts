@@ -83,7 +83,11 @@ function isSourceDirectory(entry: Dirent) {
   );
 }
 
-const readRootCandidates = Effect.fn(function* (root: string, entries: Dirent[]) {
+const readRootCandidates = Effect.fn(function* (
+  simulator: SimulatorId,
+  root: string,
+  entries: Dirent[]
+) {
   const candidates = entries.filter(isSourceDirectory);
   if (candidates.length === 0) {
     return null;
@@ -91,6 +95,15 @@ const readRootCandidates = Effect.fn(function* (root: string, entries: Dirent[])
   const sources = new Map<string, Dirent[]>();
   for (const entry of candidates) {
     const directory = join(root, entry.name);
+    if (!sourceNames[simulator].some(name => hasName(entry, name))) {
+      // A standalone package can share another simulator's source name. A broken
+      // link there must not prevent scanning this simulator's own sources.
+      const manifest = fileSystem(() => stat(join(directory, 'manifest.json')));
+      if (yield* Effect.isSuccess(manifest)) {
+        return null;
+      }
+      continue;
+    }
     const children = yield* readDirectory(directory);
     if (children.some(child => hasName(child, 'manifest.json'))) {
       return null;
@@ -172,7 +185,11 @@ const packageSources = Effect.fn(function* (
       new Map([[configuredPath, configuredEntries]])
     );
   }
-  const sourceEntries = yield* readRootCandidates(configuredPath, configuredEntries);
+  const sourceEntries = yield* readRootCandidates(
+    simulator,
+    configuredPath,
+    configuredEntries
+  );
   if (sourceEntries) {
     return yield* simulatorPackageSources(
       simulator,

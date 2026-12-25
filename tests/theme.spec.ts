@@ -46,6 +46,12 @@ test.beforeEach(async ({page}) => {
         },
       ],
     };
+    inventory.airports.push({
+      ...inventory.airports[0],
+      name: 'Second source',
+      sourceKey: 'second.xml',
+      icaoCode: 'lowi',
+    });
     Object.assign(window, {
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
@@ -63,6 +69,15 @@ test.beforeEach(async ({page}) => {
       },
     });
   });
+});
+
+test('multiple airport sources share one scenery link and keep both installations', async ({
+  page,
+}) => {
+  await page.goto('http://127.0.0.1:5173/');
+  await page.getByRole('button', {name: /Innsbruck scenery/}).click();
+  await page.getByRole('link', {name: 'View LOWI in Scenery'}).click();
+  await expect(page.getByRole('table', {name: 'MSFS 2024 Airports (2)'})).toBeVisible();
 });
 
 test('sidebar links keep their selected colors on hover', async ({page}) => {
@@ -154,11 +169,22 @@ for (const width of [390, 1280]) {
     for (const route of ['/', '/scenery', '/flights', '/settings']) {
       await page.goto(`http://127.0.0.1:5173/#${route}`);
       await expect(page.getByRole('status')).toHaveText('Database connected');
-      if (route === '/scenery') {
+      if (route === '/') {
+        await expect(page.getByRole('table')).toContainText('Innsbruck scenery');
+      } else if (route === '/flights') {
+        await expect(page.getByText('No flights saved yet.')).toBeVisible();
+      } else if (route === '/settings') {
+        await expect(
+          page.getByRole('region', {name: 'MSFS 2024', exact: true}).getByRole('textbox')
+        ).toHaveValue('/Community');
+      } else {
         await expect(
           page.getByTestId('scenery-map').locator('svg').first()
         ).toBeVisible();
       }
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth)
       ).toBeLessThanOrEqual(width);

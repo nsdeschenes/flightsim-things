@@ -41,16 +41,7 @@ const locationItems = {
 export function SceneryLibrary({airport}: {airport?: string}) {
   const navigate = useNavigate();
   const query = useQuery(desktopQueries.scannedLibrary);
-  const records = useMemo(() => {
-    const all = installations(query.data ?? []);
-    return airport
-      ? all.filter(
-          record =>
-            record.kind === 'airport' &&
-            normalizeAirportCode(record.airport.icaoCode) === airport
-        )
-      : all;
-  }, [query.data, airport]);
+  const records = useMemo(() => installations(query.data ?? []), [query.data]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const form = useForm({defaultValues: {search: '', simulator: 'all', location: 'all'}});
   const simulator = useStore(form.store, state => state.values.simulator);
@@ -146,7 +137,7 @@ export function SceneryLibrary({airport}: {airport?: string}) {
           <SceneryResults
             records={records}
             simulators={query.data?.map(inventory => inventory.simulator) ?? []}
-            filters={{...filters, simulator: activeSimulator}}
+            filters={{...filters, airport, simulator: activeSimulator}}
             selectedId={selectedId}
             onSelect={setSelectedId}
             loaded={query.isSuccess}
@@ -185,7 +176,24 @@ function LibraryStatus({
   );
 }
 
-type SceneryFilters = {search: string; simulator: string; location: string};
+type SceneryFilters = {
+  airport?: string;
+  search: string;
+  simulator: string;
+  location: string;
+};
+
+function matchesAirport(record: Installation, airport?: string) {
+  return (
+    !airport ||
+    (record.kind === 'airport' &&
+      normalizeAirportCode(record.airport.icaoCode) === airport)
+  );
+}
+
+function matchesSimulator(record: Installation, simulator: string) {
+  return simulator === 'all' || record.simulator === simulator;
+}
 
 function matchesLocation(record: Installation, location: string) {
   if (location === 'all') {
@@ -245,6 +253,7 @@ function SceneryResults({
         total={records.length}
         visible={filtered.length}
         mapped={map.mappedCount}
+        hasAirports={filtered.some(record => record.kind === 'airport')}
         simulatorCount={simulators.length}
       />
       <InstallationDetails
@@ -281,10 +290,17 @@ function filterInstallations(records: Installation[], filters: SceneryFilters) {
   const search = filters.search.trim().toLocaleLowerCase();
   return records.filter(
     record =>
-      (filters.simulator === 'all' || record.simulator === filters.simulator) &&
+      matchesAirport(record, filters.airport) &&
+      matchesSimulator(record, filters.simulator) &&
       matchesLocation(record, filters.location) &&
       matchesSearch(record, search)
   );
+}
+
+function locationAdvice(hasAirports: boolean) {
+  return hasAirports
+    ? 'Unavailable. Enrich airports under OpenAIP in Settings to look up missing locations.'
+    : 'Scenery packages have no airport point.';
 }
 
 function ResultsNotice({
@@ -292,12 +308,14 @@ function ResultsNotice({
   total,
   visible,
   mapped,
+  hasAirports,
   simulatorCount,
 }: {
   loaded: boolean;
   total: number;
   visible: number;
   mapped: number;
+  hasAirports: boolean;
   simulatorCount: number;
 }) {
   if (visible === 0) {
@@ -307,12 +325,7 @@ function ResultsNotice({
       </p>
     ) : null;
   }
-  return mapped === 0 ? (
-    <p>
-      No coordinates available for this view. Scan in Settings, then enrich airports under
-      OpenAIP in Settings. Scenery packages have no airport point.
-    </p>
-  ) : null;
+  return mapped === 0 ? <p>{locationAdvice(hasAirports)}</p> : null;
 }
 
 function emptyMessage(recordCount: number, simulatorCount: number) {
@@ -377,7 +390,7 @@ function InstallationMetadata({installation}: {installation: Installation}) {
       <dd {...stylex.props(position !== null && styles.data)}>
         {position
           ? `${position[1]}, ${position[0]}`
-          : 'Unavailable. Enrich airports under OpenAIP in Settings to look up missing locations.'}
+          : locationAdvice(installation.kind === 'airport')}
       </dd>
     </dl>
   );

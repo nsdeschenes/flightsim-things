@@ -65,6 +65,10 @@ test('lazily migrates once, closes its scope, and preserves inventory across con
               name: expect.stringMatching(/^\d{14}_airport-name-source$/),
               hash: expect.stringMatching(/^[a-f0-9]{64}$/),
             }),
+            expect.objectContaining({
+              name: expect.stringMatching(/^\d{14}_airport-iata-source$/),
+              hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+            }),
           ]);
           yield* database.saveCommunityPath('msfs2020', '/Community');
           yield* database.replaceInventory('msfs2020', '/Community', [addon]);
@@ -123,6 +127,7 @@ test('upgrading keeps XML names editable after metadata-only enrichment', async 
           ('msfs2020', ${addon.folderName}, 'b.xml#airport:KBBB', 'KBBB', 'South', NULL, NULL, 42),
           ('msfs2020', ${addon.folderName}, 'services.spb', 'KCCC', 'Provider', NULL, NULL, NULL)
       `);
+      await legacy.run(sql`UPDATE airports SET iataCode = 'AAA' WHERE icaoCode = 'KAAA'`);
     } finally {
       legacy.$client.close();
     }
@@ -133,6 +138,7 @@ test('upgrading keeps XML names editable after metadata-only enrichment', async 
           const {airports} = yield* database.getInventory('msfs2020');
           const scanned = airports.map(airport => ({
             ...airport,
+            iataCode: null,
             name: airport.sourceKey === 'services.spb' ? null : 'Renamed',
             latitude: null,
             longitude: null,
@@ -145,7 +151,13 @@ test('upgrading keeps XML names editable after metadata-only enrichment', async 
             scanned
           );
           expect(result.airports).toEqual([
-            {...airports[0], name: 'Renamed', latitude: 45, longitude: -73},
+            {
+              ...airports[0],
+              iataCode: 'AAA',
+              name: 'Renamed',
+              latitude: 45,
+              longitude: -73,
+            },
             {...airports[1], name: 'Renamed', elevationMeters: 42},
             {...airports[2], name: 'Provider'},
           ]);
@@ -181,11 +193,12 @@ test('rolls back a failed inventory replacement and keeps the connection usable'
       Effect.scoped(
         Effect.gen(function* () {
           const database = yield* openDatabase(join(directory, 'test.sqlite'));
+          yield* database.saveCommunityPath('msfs2020', '/Community');
           const previous = yield* database.replaceInventory('msfs2020', '/Community', [
             addon,
           ]);
           const failure = yield* database
-            .replaceInventory('msfs2020', '/Broken', [addon, addon])
+            .replaceInventory('msfs2020', '/Broken', [{...addon, name: 'Partial'}, addon])
             .pipe(Effect.flip);
           expect(failure).toBeInstanceOf(DatabaseError);
           expect(failure.operation).toBe('insert addon');

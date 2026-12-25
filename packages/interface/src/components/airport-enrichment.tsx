@@ -22,7 +22,7 @@ export function AirportEnrichment({
   unavailable: boolean;
 }) {
   const queryClient = useQueryClient();
-  const mutationOptions = enrichmentMutationOptions(queryClient, simulator, draftKey);
+  const mutationOptions = enrichmentMutationOptions(queryClient, simulator);
   const pendingMutations = useIsMutating({mutationKey: mutationOptions.mutationKey});
   const mutation = useMutation(mutationOptions);
   const {data: enriching} = useQuery({
@@ -39,7 +39,7 @@ export function AirportEnrichment({
         <Button
           id={enrichmentControlId(simulator)}
           type="button"
-          onClick={() => mutation.mutate()}
+          onClick={() => mutation.mutate({apiKey: draftKey})}
           disabled={disabled}
           focusableWhenDisabled
         >

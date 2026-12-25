@@ -57,6 +57,14 @@ async function openScenery(page: Page) {
   await page.goto('http://127.0.0.1:5173/#/scenery');
 }
 
+test('a stale airport link can be cleared to reveal scanned scenery', async ({page}) => {
+  await openScenery(page);
+  await page.goto('http://127.0.0.1:5173/#/scenery?airport=KSEA');
+  await expect(page.getByText(/No scenery matches these filters/)).toBeVisible();
+  await page.getByRole('button', {name: 'Clear filters'}).click();
+  await expect(page.getByText(/11 installations/)).toBeVisible();
+});
+
 test('scenery links filtered installations and map without moving the camera on selection', async ({
   page,
   context,
@@ -102,7 +110,7 @@ test('scenery links filtered installations and map without moving the camera on 
   ).toBeVisible();
   await context.setOffline(true);
   await page.getByRole('button', {name: 'Zoom in', exact: true}).click();
-  await expect(map).toHaveAttribute('data-camera', /,1.5$/);
+  await expect(map).toHaveAttribute('data-camera', /,1\.5$/);
   const camera = await map.getAttribute('data-camera');
   const coastline = map.getByTestId('map-land');
   const coastlinePath = await coastline.getAttribute('d');
@@ -170,8 +178,13 @@ test('scenery links filtered installations and map without moving the camera on 
   await expect(page.getByText(/No scenery matches these filters/)).toBeVisible();
   await page.getByRole('button', {name: 'Clear filters'}).click();
   await page.getByRole('button', {name: 'Regional scenery', exact: true}).first().click();
-  await expect(details.getByText(/Scenery package/)).toBeVisible();
+  await expect(
+    details.getByText('MSFS 2020 · Scenery package', {exact: true})
+  ).toBeVisible();
   await expect(page.getByRole('button', {name: 'Focus airport'})).toBeDisabled();
+  await expect(
+    details.getByText('Scenery packages have no airport point.')
+  ).toBeVisible();
   await page.getByRole('button', {name: 'Orphan airport', exact: true}).click();
   await expect(details.getByText('Package metadata unavailable')).toBeVisible();
   await page.getByRole('button', {name: 'Zoom in', exact: true}).click();
@@ -201,7 +214,7 @@ test('scenery links filtered installations and map without moving the camera on 
   await page.getByRole('link', {name: 'Scenery', exact: true}).click();
   await expect(map).toHaveAttribute('data-camera', '0,0,1');
   await page.getByRole('button', {name: 'Zoom in', exact: true}).click();
-  await expect(map).toHaveAttribute('data-camera', /,1.5$/);
+  await expect(map).toHaveAttribute('data-camera', /,1\.5$/);
   expect(errors).toEqual([]);
 });
 

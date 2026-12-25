@@ -224,6 +224,9 @@ importers:
       wait-on:
         specifier: 9.5.1
         version: 9.5.1(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   packages/contract:
     dependencies:
