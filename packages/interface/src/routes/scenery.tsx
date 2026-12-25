@@ -1,6 +1,12 @@
 import {normalizeAirportCode} from '@flightsim-things/contract/flights';
-import {createFileRoute} from '@tanstack/react-router';
-import {SceneryLibrary} from '../components/scenery/scenery-library';
+import {createFileRoute, lazyRouteComponent} from '@tanstack/react-router';
+
+const SceneryLibrary = lazyRouteComponent(
+  () => import('../components/scenery/scenery-library'),
+  'SceneryLibrary'
+);
+
+Scenery.preload = () => SceneryLibrary.preload?.();
 
 export const Route = createFileRoute('/scenery')({
   validateSearch: ({airport}): {airport?: string} => ({
