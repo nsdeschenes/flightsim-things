@@ -151,6 +151,12 @@ directory. The database closes when its Effect scope ends.
 
 ## Commands
 
+For quick feedback while editing, run `pnpm typecheck:local`. It checks all four
+packages and the desktop tests directly against workspace source, even before
+the first build. TypeScript reuses ignored `.tsbuildinfo` files on later runs.
+Keep the paths in `tsconfig.sources.json` aligned with the shared package exports.
+Run `pnpm typecheck` before shipping to check the built declarations too.
+
 Run `pnpm check:serial` on memory-constrained hosts or when sharing a machine
 with other worktrees. It builds the shared packages once, checks types in each
 package and the desktop tests in sequence, then runs Vitest with one worker.

@@ -17,6 +17,7 @@
     "test:unit": "pnpm --filter @flightsim-things/db test && pnpm --filter @flightsim-things/electron test",
     "test:desktop": "playwright test",
     "typecheck": "pnpm build:shared && pnpm -r typecheck && tsc --noEmit -p tsconfig.json",
+    "typecheck:local": "tsc -b --incremental packages/contract packages/db/tsconfig.local.json packages/electron/tsconfig.local.json packages/interface/tsconfig.local.json tsconfig.local.json",
     "lint": "oxlint",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
