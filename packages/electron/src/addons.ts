@@ -220,7 +220,10 @@ const scanPackageSources = Effect.fn(function* (
       }
       const folderPath = join(source.directory, entry.name);
       yield* Effect.gen(function* () {
-        if (!(yield* fileSystem(() => stat(folderPath))).isDirectory()) {
+        if (
+          entry.isSymbolicLink() &&
+          !(yield* fileSystem(() => stat(folderPath))).isDirectory()
+        ) {
           return;
         }
         const manifestJson = yield* fileSystem(() =>

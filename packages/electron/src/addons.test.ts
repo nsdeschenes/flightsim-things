@@ -56,6 +56,14 @@ test('scans real packages and links, persists metadata and reconciles each simul
     await mkdir(join(community, 'missing-title'));
     await writeFile(join(community, 'missing-title', 'manifest.json'), '{}');
     await writeFile(join(community, 'readme.txt'), 'Not a package');
+    await symlink(
+      join(directory, 'missing'),
+      join(community, 'broken-link'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
+    if (process.platform !== 'win32') {
+      await symlink('readme.txt', join(community, 'file-link'));
+    }
     database = await Effect.runPromise(
       openDatabase(databasePath).pipe(Effect.provideService(Scope.Scope, scope))
     );
@@ -100,6 +108,7 @@ test('scans real packages and links, persists metadata and reconciles each simul
     ]);
     expect(first.warnings.map(warning => warning.folderName)).toEqual([
       'broken',
+      'broken-link',
       'invalid-manifest',
       'missing-manifest',
     ]);
