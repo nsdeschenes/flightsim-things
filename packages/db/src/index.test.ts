@@ -296,7 +296,7 @@ test('rolls back a failed inventory replacement and keeps the connection usable'
   );
 });
 
-test('keeps partial batches and rolls back earlier batches on a duplicate airport', async () => {
+test('batches inventory inserts and rolls back earlier batches on a duplicate airport', async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -316,12 +316,20 @@ test('keeps partial batches and rolls back earlier batches on a duplicate airpor
           latitude: null,
           longitude: null,
         }));
+        using prepare = vi.spyOn(database.db.$client, 'prepare');
         const previous = yield* database.replaceInventory(
           'msfs2020',
           '/Community',
           packages,
           airports
         );
+        const statements = prepare.mock.calls.map(([query]) => query);
+        expect(
+          statements.filter(sql => /^insert into "?addons\b/i.test(sql))
+        ).toHaveLength(3);
+        expect(
+          statements.filter(sql => /^insert into "?airports\b/i.test(sql))
+        ).toHaveLength(3);
         expect(previous.addons).toHaveLength(packages.length);
         expect(previous.airports).toHaveLength(airports.length);
         const failure = yield* database
