@@ -127,6 +127,7 @@ function typeLabel({type, addon}: LibraryRow) {
 
 function AddonDetails({row, label}: {row: LibraryRow; label: string}) {
   const {addon, airports} = row;
+  const codes = new Set(airports.map(airport => normalizeAirportCode(airport.icaoCode)));
   return (
     <Dialog.Portal>
       <Dialog.Backdrop {...stylex.props(styles.backdrop)} />
@@ -151,12 +152,11 @@ function AddonDetails({row, label}: {row: LibraryRow; label: string}) {
           <dt>Full path</dt>
           <dd>{addon.folderPath}</dd>
         </dl>
-        {airports.map(airport => {
-          const code = normalizeAirportCode(airport.icaoCode);
-          return (
+        {[...codes].map(
+          code =>
             code && (
               <Link
-                key={airport.sourceKey}
+                key={code}
                 to="/scenery"
                 search={{airport: code}}
                 {...stylex.props(styles.link)}
@@ -164,8 +164,7 @@ function AddonDetails({row, label}: {row: LibraryRow; label: string}) {
                 View {code} in Scenery
               </Link>
             )
-          );
-        })}
+        )}
       </Dialog.Popup>
     </Dialog.Portal>
   );

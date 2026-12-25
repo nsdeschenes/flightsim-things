@@ -83,13 +83,21 @@ function isSourceDirectory(entry: Dirent) {
   );
 }
 
-const readRootCandidates = Effect.fn(function* (root: string, entries: Dirent[]) {
+const readRootCandidates = Effect.fn(function* (
+  simulator: SimulatorId,
+  root: string,
+  entries: Dirent[]
+) {
   const candidates = entries.filter(isSourceDirectory);
   if (candidates.length === 0) {
     return null;
   }
   const sources = new Map<string, Dirent[]>();
-  for (const entry of candidates) {
+  const selected = candidates.filter(entry =>
+    sourceNames[simulator].some(name => hasName(entry, name))
+  );
+  // A custom folder may contain a package named Official, even for another simulator.
+  for (const entry of selected.length ? selected : candidates) {
     const directory = join(root, entry.name);
     const children = yield* readDirectory(directory);
     if (children.some(child => hasName(child, 'manifest.json'))) {
@@ -172,7 +180,11 @@ const packageSources = Effect.fn(function* (
       new Map([[configuredPath, configuredEntries]])
     );
   }
-  const sourceEntries = yield* readRootCandidates(configuredPath, configuredEntries);
+  const sourceEntries = yield* readRootCandidates(
+    simulator,
+    configuredPath,
+    configuredEntries
+  );
   if (sourceEntries) {
     return yield* simulatorPackageSources(
       simulator,

@@ -136,19 +136,21 @@ export function enrichmentNoticeOptions(simulator: SimulatorId) {
 
 export function enrichmentMutationOptions(
   queryClient: QueryClient,
-  simulator: SimulatorId,
-  apiKey?: string
+  simulator: SimulatorId
 ) {
   const {queryKey} = enrichmentNoticeOptions(simulator);
   const notify = (notice: EnrichmentNotice) => {
     queryClient.setQueryData(queryKey, notice);
   };
   return mutationOptions({
-    ...simulatorMutationOptions(queryClient, simulator, () =>
-      window.desktop!.enrichAirports(simulator, apiKey, progress =>
+    ...simulatorMutationOptions(queryClient, simulator, (request: {apiKey?: string}) => {
+      // The mutation cache retains variables after Settings unmounts.
+      const {apiKey} = request;
+      delete request.apiKey;
+      return window.desktop!.enrichAirports(simulator, apiKey, progress =>
         notify({phase: 'checking', progress})
-      )
-    ),
+      );
+    }),
     onMutate: () => notify({phase: 'waiting'}),
     onSettled: (result, error) => {
       if (result) {

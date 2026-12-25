@@ -175,23 +175,23 @@ test('discovers the same airports after a manifest changes case', async () => {
   }
 });
 
-test('rescans follow XML renames until a provider supplies a name', async () => {
+test('rescans follow local XML edits and retain provider metadata', async () => {
   const f = await fixture();
   try {
     const folder = join(f.directory, 'Community');
     const pkg = await scenery(folder, 'sample', {'airport.xml': ''});
     const library = createAddonLibrary(f.database);
     await Effect.runPromise(library.saveCommunityPath('msfs2020', folder));
-    const rescan = async (name: string) => {
+    const rescan = async (name: string, iata?: string) => {
       await writeFile(
         join(pkg, 'airport.xml'),
-        `<FSData><Airport ident="KAAA" name="${name}"/></FSData>`
+        `<FSData><Airport ident="KAAA" name="${name}"${iata ? ` iata="${iata}"` : ''}/></FSData>`
       );
       const {inventory} = await Effect.runPromise(library.scan('msfs2020'));
       return inventory.airports[0];
     };
-    expect((await rescan('North')).name).toBe('North');
-    expect((await rescan('South')).name).toBe('South');
+    expect(await rescan('North', 'NTH')).toMatchObject({name: 'North', iataCode: 'NTH'});
+    expect(await rescan('South')).toMatchObject({name: 'South', iataCode: null});
     const enrich = (metadata: object) =>
       Effect.runPromise(
         enrichInstalledAirports(f.database, 'msfs2020', key, async () =>
@@ -208,7 +208,7 @@ test('rescans follow XML renames until a provider supplies a name', async () => 
   }
 });
 
-test('scans old scenery sources, groups paginated exact matches, and preserves enrichment across rescan and restart', async () => {
+test('scans old scenery sources, groups paginated exact matches, and preserves enrichment across a rescan and a second connection', async () => {
   const f = await fixture();
   try {
     const community = join(f.directory, 'Community');
@@ -435,11 +435,9 @@ test('distinguishes ambiguity, fuzzy-only responses, skipped codes, and IATA-onl
       icaoCode: 'KEEE',
       name: 'IATA airport',
     });
-    expect(
-      result.inventory.airports
-        .filter(row => row.sourceKey !== 'iata')
-        .every(row => row.name === 'Original airport')
-    ).toBe(true);
+    expect(result.inventory.airports.filter(row => row.sourceKey !== 'iata')).toEqual(
+      ['BAD1', 'KAAA', 'KBBB', 'KCCC', 'KDDD'].map(code => airport(code))
+    );
   } finally {
     await f.dispose();
   }
@@ -618,7 +616,9 @@ test('rolls back a failed database update and skips rows whose identity changed 
 test('rejects missing and malformed keys without echoing them', async () => {
   expect(parseApiKey('OpenAIP', ` ${key} `)).toBe(key);
   for (const value of [undefined, null, '', '  ', `${key}\nheader`, `${key}\0`]) {
-    expect(() => parseApiKey('OpenAIP', value)).toThrow('Enter a valid OpenAIP API key.');
+    expect(() => parseApiKey('OpenAIP', value)).toThrow(
+      /^Enter a valid OpenAIP API key\.$/
+    );
   }
   const f = await fixture();
   try {
@@ -664,6 +664,30 @@ test('interrupting enrichment aborts its HTTP request and preserves installed me
       (await Effect.runPromise(f.database.getInventory('msfs2020'))).airports
     ).toEqual(original);
   } finally {
+    await f.dispose();
+  }
+});
+
+test('reports an OpenAIP timeout while reading the response body', async () => {
+  const f = await fixture();
+  const controller = new AbortController();
+  const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+  try {
+    await f.seed([airport('KAAA')]);
+    const response = Response.json({});
+    vi.spyOn(response, 'json').mockImplementation(async () => {
+      controller.abort();
+      throw new Error('aborted');
+    });
+    await expect(
+      Effect.runPromise(
+        enrichInstalledAirports(f.database, 'msfs2020', key, async () => response)
+      )
+    ).rejects.toMatchObject({
+      message: 'OpenAIP airport request timed out. Retry enrichment.',
+    });
+  } finally {
+    timer.mockRestore();
     await f.dispose();
   }
 });

@@ -86,6 +86,7 @@ export const importSimBrief = Effect.fn(function* (
   url.searchParams.set(/^\d+$/.test(id) ? 'userid' : 'username', id);
   url.searchParams.set('json', 'v2');
   url.searchParams.set('client', 'flightsim-things');
+  const timeoutMessage = 'SimBrief timed out. Try again.';
   const timeout = AbortSignal.timeout(30000);
   const response = yield* Effect.tryPromise({
     try: signal =>
@@ -96,7 +97,7 @@ export const importSimBrief = Effect.fn(function* (
     catch: () =>
       new Error(
         timeout.aborted
-          ? 'SimBrief timed out. Try again.'
+          ? timeoutMessage
           : 'Could not reach SimBrief. Check your connection and try again.'
       ),
   });
@@ -111,7 +112,12 @@ export const importSimBrief = Effect.fn(function* (
   }
   const json = yield* Effect.tryPromise({
     try: () => response.json(),
-    catch: () => new Error('Could not read the SimBrief response. Try again.'),
+    catch: () =>
+      new Error(
+        timeout.aborted
+          ? timeoutMessage
+          : 'Could not read the SimBrief response. Try again.'
+      ),
   });
   return yield* validate(() => parsePlan(json)).pipe(
     Effect.mapError(

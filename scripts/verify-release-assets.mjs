@@ -25,6 +25,11 @@ assert.deepEqual(
     ...installers.map(({filename}) => filename),
     'SHA256SUMS',
     'package-proofs.json',
-  ].sort()
+  ].sort(),
+  'Require only the expected release assets'
 );
-assert.equal(readFileSync('release/assets/SHA256SUMS', 'utf8'), checksums(installers));
+assert.equal(
+  readFileSync('release/assets/SHA256SUMS', 'utf8'),
+  checksums(installers),
+  'Checksums must match the installers'
+);

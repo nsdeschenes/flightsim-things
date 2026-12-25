@@ -49,26 +49,25 @@ const enrichAirports: DesktopApi['enrichAirports'] = async (
   apiKey,
   onProgress
 ) => {
-  if (!onProgress) {
-    return invoke(enrichmentResultSchema, enrichAirportsChannel, simulator, apiKey);
-  }
-  const requestId = crypto.randomUUID();
+  const requestId = onProgress ? crypto.randomUUID() : undefined;
   const receive = (_event: Electron.IpcRendererEvent, id: unknown, data: unknown) => {
     if (id === requestId) {
       const progress = decodeProgress(data);
       if (Option.isSome(progress)) {
-        onProgress(progress.value);
+        onProgress?.(progress.value);
       }
     }
   };
-  ipcRenderer.on(enrichmentProgressChannel, receive);
+  if (onProgress) {
+    ipcRenderer.on(enrichmentProgressChannel, receive);
+  }
   try {
     return await invoke(
       enrichmentResultSchema,
       enrichAirportsChannel,
       simulator,
       apiKey,
-      requestId
+      ...(requestId ? [requestId] : [])
     );
   } catch (error) {
     const prefix = `Error invoking remote method '${enrichAirportsChannel}': `;
@@ -77,7 +76,9 @@ const enrichAirports: DesktopApi['enrichAirports'] = async (
     }
     throw error;
   } finally {
-    ipcRenderer.off(enrichmentProgressChannel, receive);
+    if (onProgress) {
+      ipcRenderer.off(enrichmentProgressChannel, receive);
+    }
   }
 };
 

@@ -198,19 +198,19 @@ test('failed encryption and invalid keys preserve the old value without leaking 
         throw new Error(key);
       },
     });
-    await expect(Effect.runPromise(broken.save('replacement-key'))).rejects.toThrow(
-      'Could not save the OpenAIP key. Retry the operation.'
+    await expect(Effect.runPromise(broken.save('replacement-key'))).rejects.toMatchObject(
+      {message: 'Could not save the OpenAIP key. Retry the operation.'}
     );
     expect(await Effect.runPromise(f.store.load())).toBe(key);
-    await expect(Effect.runPromise(f.store.save(`${key}\nheader`))).rejects.toThrow(
-      'Enter a valid OpenAIP API key.'
+    await expect(Effect.runPromise(f.store.save(`${key}\nheader`))).rejects.toMatchObject(
+      {message: 'Enter a valid OpenAIP API key.'}
     );
     expect(await Effect.runPromise(f.store.load())).toBe(key);
     expect(await readdir(f.directory)).toEqual(['openaip-key.enc']);
     await writeFile(f.path, key);
-    await expect(Effect.runPromise(f.store.load())).rejects.toThrow(
-      'Could not read the saved OpenAIP key. Enter a key or save it again.'
-    );
+    await expect(Effect.runPromise(f.store.load())).rejects.toMatchObject({
+      message: 'Could not read the saved OpenAIP key. Enter a key or save it again.',
+    });
     expect(await Effect.runPromise(f.store.remove())).toEqual({
       saved: false,
       available: true,
@@ -224,13 +224,13 @@ test('failed atomic replacement cleans temporary bytes and reports a safe error'
   const f = await fixture();
   try {
     await mkdir(f.path);
-    await expect(Effect.runPromise(f.store.save(key))).rejects.toThrow(
-      'Could not save the OpenAIP key. Retry the operation.'
-    );
+    await expect(Effect.runPromise(f.store.save(key))).rejects.toMatchObject({
+      message: 'Could not save the OpenAIP key. Retry the operation.',
+    });
     expect(await readdir(f.directory)).toEqual(['openaip-key.enc']);
-    await expect(Effect.runPromise(f.store.remove())).rejects.toThrow(
-      'Could not remove the saved OpenAIP key. Retry the operation.'
-    );
+    await expect(Effect.runPromise(f.store.remove())).rejects.toMatchObject({
+      message: 'Could not remove the saved OpenAIP key. Retry the operation.',
+    });
   } finally {
     await rm(f.directory, {recursive: true, force: true});
   }

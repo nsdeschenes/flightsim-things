@@ -41,6 +41,7 @@ export const airports = sqliteTable(
     iataCode: text(),
     name: text(),
     nameEnriched: integer({mode: 'boolean'}).notNull().default(false),
+    iataEnriched: integer({mode: 'boolean'}).notNull().default(false),
     elevationMeters: real(),
     latitude: real(),
     longitude: real(),

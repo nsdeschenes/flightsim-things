@@ -95,6 +95,7 @@ try {
   const app = await electron.launch({
     executablePath,
     args: [
+      '--dev',
       `--user-data-dir=${join(directory, 'profile')}`,
       ...(process.env.SMOKE_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
     ],
@@ -104,6 +105,7 @@ try {
     const page = await app.firstWindow();
     await page.getByRole('heading', {name: 'Flightsim Things'}).waitFor();
     await page.getByRole('status').filter({hasText: 'Database connected'}).waitFor();
+    assert.equal(new URL(page.url()).protocol, 'file:');
     assert.deepEqual(
       await page.evaluate(() => ({
         require: typeof Reflect.get(window, 'require'),

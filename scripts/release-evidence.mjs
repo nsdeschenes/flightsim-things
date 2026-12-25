@@ -50,13 +50,17 @@ export function requireCommit(commit) {
 }
 export function verifyEvidence(report, commit, installer, target) {
   releaseTarget(target);
-  assert.equal(report.status, 'passed');
-  assert.equal(report.commit, requireCommit(commit));
-  assert.equal(report.target, target);
-  assert.deepEqual(report.runtime, {
-    platform: targets[target].platform,
-    arch: targets[target].arch,
-  });
+  assert.equal(report.status, 'passed', 'Require a passed package proof');
+  assert.equal(report.commit, requireCommit(commit), 'Proof commit must match');
+  assert.equal(report.target, target, 'Proof target must match');
+  assert.deepEqual(
+    report.runtime,
+    {
+      platform: targets[target].platform,
+      arch: targets[target].arch,
+    },
+    'Proof runtime must match'
+  );
   assert.deepEqual(
     report.installer,
     installer,
