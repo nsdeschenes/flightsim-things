@@ -292,7 +292,7 @@ export function createAddonLibrary(database: AddonDatabase) {
     scan: (simulator: SimulatorId) =>
       operations.withPermit(
         Effect.gen(function* () {
-          const {communityPath} = yield* database.getInventory(simulator);
+          const communityPath = yield* database.getCommunityPath(simulator);
           if (!communityPath) {
             return yield* Effect.fail(
               new ValidationError({

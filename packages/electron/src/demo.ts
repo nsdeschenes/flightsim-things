@@ -16,8 +16,8 @@ const airportPositions = new Map([
 
 export const seedDemoLibrary = Effect.fn(function* (database: AddonDatabase) {
   for (const simulator of simulators) {
-    const inventory = yield* database.getInventory(simulator);
-    if (inventory.communityPath !== null) {
+    const savedPath = yield* database.getCommunityPath(simulator);
+    if (savedPath !== null) {
       continue;
     }
     const communityPath = fileURLToPath(

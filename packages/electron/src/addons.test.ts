@@ -4,12 +4,13 @@ import {join} from 'node:path';
 
 import {Effect, Exit, Scope} from 'effect';
 
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 
 import {openDatabase} from '@flightsim-things/db';
 import {databaseFixture} from './database-fixture.js';
 
 import {createAddonLibrary, parseCommunityPath, parseSimulator} from './addons.js';
+import {seedDemoLibrary} from './demo.js';
 
 async function writePackage(root: string, folder: string, title: string) {
   const directory = join(root, folder);
@@ -145,6 +146,21 @@ test('scans real packages and links, persists metadata and reconciles each simul
     await Effect.runPromise(Scope.close(scope, Exit.void));
     await rm(directory, {recursive: true, force: true});
   }
+});
+
+test('demo startup and rescans check saved paths without loading the full inventory', async () => {
+  await using fixture = await databaseFixture();
+  const {database, directory} = fixture;
+  await Effect.runPromise(database.saveCommunityPath('msfs2020', directory));
+  const getInventory = vi.spyOn(database, 'getInventory');
+
+  await Effect.runPromise(seedDemoLibrary(database));
+  expect(await Effect.runPromise(database.getCommunityPath('msfs2020'))).toBe(directory);
+  const {inventory} = await Effect.runPromise(
+    createAddonLibrary(database).scan('msfs2024')
+  );
+  expect(inventory.addons.length).toBeGreaterThan(0);
+  expect(getInventory).not.toHaveBeenCalled();
 });
 
 test('failed scans preserve the previous inventory and queued operations recover', async () => {
