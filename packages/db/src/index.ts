@@ -24,8 +24,16 @@ const airportColumns = Struct.omit(getColumns(schema.airports), [
   'nameEnriched',
   'iataEnriched',
 ]);
+const enrichmentFields = [
+  'simulator',
+  'folderName',
+  'sourceKey',
+  'icaoCode',
+  'iataCode',
+] as const;
 type StoredAirport = typeof schema.airports.$inferSelect;
 
+export type EnrichmentAirport = Pick<Airport, (typeof enrichmentFields)[number]>;
 export type AirportMetadata = Partial<
   Pick<
     Airport,
@@ -33,7 +41,7 @@ export type AirportMetadata = Partial<
   >
 >;
 export interface AirportUpdate {
-  airport: Airport;
+  airport: EnrichmentAirport;
   metadata: AirportMetadata;
 }
 
@@ -62,7 +70,7 @@ function createDatabase(client: Awaited<ReturnType<typeof connect>>) {
   return drizzle({client, relations: defineRelations(schema)});
 }
 
-function airportIdentity(airport: Airport) {
+function airportIdentity(airport: EnrichmentAirport) {
   return and(
     eq(schema.airports.simulator, airport.simulator),
     eq(schema.airports.folderName, airport.folderName),
@@ -224,6 +232,16 @@ export function openDatabase(
           })
         ),
       getInventory: simulator => exclusive(getInventory(simulator)),
+      getAirportsForEnrichment: simulator =>
+        exclusive(
+          native('read airports for enrichment', () =>
+            db
+              .select(Struct.pick(airportColumns, enrichmentFields))
+              .from(schema.airports)
+              .where(eq(schema.airports.simulator, simulator))
+              .orderBy(schema.airports.folderName, schema.airports.sourceKey)
+          )
+        ),
       getLibrary: () => exclusive(Effect.forEach(simulators, getInventory)),
       saveCommunityPath: (simulator, communityPath) =>
         writeInventory(
@@ -377,6 +395,9 @@ export interface AddonDatabase {
   setFlightStatus(id: number, status: FlightStatus): Effect.Effect<Flight, DatabaseError>;
   getCommunityPath(simulator: SimulatorId): Effect.Effect<string | null, DatabaseError>;
   getInventory(simulator: SimulatorId): Effect.Effect<SimulatorInventory, DatabaseError>;
+  getAirportsForEnrichment(
+    simulator: SimulatorId
+  ): Effect.Effect<EnrichmentAirport[], DatabaseError>;
   getLibrary(): Effect.Effect<SimulatorInventory[], DatabaseError>;
   saveCommunityPath(
     simulator: SimulatorId,
