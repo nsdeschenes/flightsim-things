@@ -207,7 +207,9 @@ Build before running the full desktop suite. Electron tests in `tests/desktop.sp
 run against both the built renderer and Vite. Browser-only tests run once against
 Vite. For a focused check, use `pnpm test:desktop --project=production` to launch
 only the built app, or `pnpm test:desktop tests/scenery.spec.ts` to exercise one
-browser suite after `pnpm build:shared`.
+browser suite straight after install with Playwright Chromium available. Vite
+development resolves the flight and OpenAI helpers from the contract source.
+Production builds and Electron still use the compiled package exports.
 
 On headless Linux, use
 `xvfb-run -a pnpm test:desktop`. Containers that cannot use Chromium's sandbox can
