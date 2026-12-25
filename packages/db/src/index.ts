@@ -19,7 +19,6 @@ import type {
 
 import * as schema from './schema.js';
 
-const addonColumns = Struct.omit(getColumns(schema.addons), ['manifestJson']);
 export type ScannedAddon = typeof schema.addons.$inferSelect;
 
 const airportColumns = Struct.omit(getColumns(schema.airports), [
@@ -150,7 +149,7 @@ export function openDatabase(
         );
         const addons = yield* native('read addons', () =>
           db
-            .select(addonColumns)
+            .select(Struct.omit(getColumns(schema.addons), ['manifestJson']))
             .from(schema.addons)
             .where(eq(schema.addons.simulator, simulator))
             .orderBy(schema.addons.name, schema.addons.folderName)
