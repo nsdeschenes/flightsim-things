@@ -2,9 +2,7 @@
   "version": "7",
   "dialect": "sqlite",
   "id": "59d25ea8-ef3c-4903-9c6e-101d220ba8ae",
-  "prevIds": [
-    "76009bb3-7a03-492c-841f-1f2a17859139"
-  ],
+  "prevIds": ["76009bb3-7a03-492c-841f-1f2a17859139"],
   "ddl": [
     {
       "name": "addons",
@@ -403,39 +401,28 @@
     {
       "table": "addons",
       "name": "addons_pk",
-      "columns": [
-        "simulator",
-        "folderName"
-      ],
+      "columns": ["simulator", "folderName"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "airports",
       "name": "airports_pk",
-      "columns": [
-        "simulator",
-        "folderName",
-        "sourceKey"
-      ],
+      "columns": ["simulator", "folderName", "sourceKey"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "flights",
       "name": "flights_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "simulator_settings",
       "name": "simulator_settings_pk",
-      "columns": [
-        "simulator"
-      ],
+      "columns": ["simulator"],
       "nameExplicit": false,
       "entityType": "pks"
     }
