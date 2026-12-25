@@ -249,29 +249,20 @@ export function openDatabase(
           simulator,
           Effect.gen(function* () {
             const scannedAt = new Date().toISOString();
-            const previousAddons = yield* native('read previous addons', () =>
-              db
-                .select({
-                  folderName: schema.addons.folderName,
-                  folderPath: schema.addons.folderPath,
-                })
-                .from(schema.addons)
-                .where(eq(schema.addons.simulator, simulator))
-            );
-            const previousFolders = new Map(
-              previousAddons.map(addon => [addon.folderName, addon.folderPath])
-            );
-            const unchangedFolders = new Set(
-              addons
-                .filter(
-                  addon => previousFolders.get(addon.folderName) === addon.folderPath
-                )
-                .map(addon => addon.folderName)
+            const folderPaths = new Map(
+              addons.map(addon => [addon.folderName, addon.folderPath])
             );
             const previousAirports = yield* native('read previous airports', () =>
               db
-                .select()
+                .select({airport: schema.airports, folderPath: schema.addons.folderPath})
                 .from(schema.airports)
+                .innerJoin(
+                  schema.addons,
+                  and(
+                    eq(schema.addons.simulator, schema.airports.simulator),
+                    eq(schema.addons.folderName, schema.airports.folderName)
+                  )
+                )
                 .where(eq(schema.airports.simulator, simulator))
             );
             yield* native('delete addons', () =>
@@ -287,8 +278,8 @@ export function openDatabase(
             );
             const incomplete = new Set(incompleteAirportFolders);
             const previousByFolder = new Map<string, Map<string, StoredAirport>>();
-            for (const airport of previousAirports) {
-              if (!unchangedFolders.has(airport.folderName)) {
+            for (const {airport, folderPath} of previousAirports) {
+              if (folderPaths.get(airport.folderName) !== folderPath) {
                 continue;
               }
               if (incomplete.has(airport.folderName)) {
