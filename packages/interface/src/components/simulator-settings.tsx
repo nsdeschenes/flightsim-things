@@ -64,7 +64,6 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
   const mutation = useMutation(mutationOptions);
   const busy = mutation.isPending || pendingMutations > 0;
   const {dirty, canSave, canScan} = scanPermissions(busy, path, savedPath);
-  const activity = mutation.isPending ? mutation.variables : undefined;
   const label = simulatorLabel(inventory.simulator);
 
   return (
@@ -99,12 +98,7 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
                   disabled={busy}
                   placeholder="Enter the full folder path"
                 />
-                <ScanActions
-                  canSave={canSave}
-                  canScan={canScan}
-                  activity={activity}
-                  onScan={() => mutation.mutate('scanning')}
-                />
+                <ScanActions canSave={canSave} canScan={canScan} mutation={mutation} />
               </Controls>
             </FormField>
           )}
@@ -136,20 +130,23 @@ function scanPermissions(busy: boolean, draft: string, savedPath: string) {
 function ScanActions({
   canSave,
   canScan,
-  activity,
-  onScan,
+  mutation,
 }: {
   canSave: boolean;
   canScan: boolean;
-  activity: ScanAction | undefined;
-  onScan: () => void;
+  mutation: ScanMutation;
 }) {
+  const activity = mutation.isPending ? mutation.variables : undefined;
   return (
     <>
       <Button type="submit" disabled={!canSave}>
         {activity === 'saving' ? 'Saving…' : 'Save path'}
       </Button>
-      <Button type="button" onClick={onScan} disabled={!canScan}>
+      <Button
+        type="button"
+        onClick={() => mutation.mutate('scanning')}
+        disabled={!canScan}
+      >
         {activity === 'scanning' ? 'Scanning…' : 'Scan addons'}
       </Button>
     </>
