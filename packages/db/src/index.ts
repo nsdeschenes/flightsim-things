@@ -213,6 +213,16 @@ export function openDatabase(
             return flight;
           })
         ),
+      getCommunityPath: simulator =>
+        exclusive(
+          native('read community path', async () => {
+            const [settings] = await db
+              .select({communityPath: schema.simulatorSettings.communityPath})
+              .from(schema.simulatorSettings)
+              .where(eq(schema.simulatorSettings.simulator, simulator));
+            return settings?.communityPath ?? null;
+          })
+        ),
       getInventory: simulator => exclusive(getInventory(simulator)),
       getLibrary: () => exclusive(Effect.forEach(simulators, getInventory)),
       saveCommunityPath: (simulator, communityPath) =>
@@ -365,6 +375,7 @@ export interface AddonDatabase {
   getFlights(): Effect.Effect<Flight[], DatabaseError>;
   addFlight(draft: FlightDraft): Effect.Effect<Flight, DatabaseError>;
   setFlightStatus(id: number, status: FlightStatus): Effect.Effect<Flight, DatabaseError>;
+  getCommunityPath(simulator: SimulatorId): Effect.Effect<string | null, DatabaseError>;
   getInventory(simulator: SimulatorId): Effect.Effect<SimulatorInventory, DatabaseError>;
   getLibrary(): Effect.Effect<SimulatorInventory[], DatabaseError>;
   saveCommunityPath(

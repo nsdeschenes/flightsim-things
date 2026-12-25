@@ -6,10 +6,10 @@ import {sql} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/tursodatabase/database';
 import {migrate} from 'drizzle-orm/tursodatabase/migrator';
 import {Effect} from 'effect';
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 
 import {DatabaseError, openDatabase} from './index.js';
-import {addons} from './schema.js';
+import {addons, simulatorSettings} from './schema.js';
 
 const addon = {
   simulator: 'msfs2020' as const,
@@ -88,6 +88,27 @@ test('lazily migrates once, closes its scope, and preserves inventory across con
             second.db.all(sql`SELECT * FROM __drizzle_migrations`)
           )
         ).toEqual(first.migrations);
+      })
+    )
+  );
+});
+
+test('reads only the saved community path for the requested simulator', async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const database = yield* openDatabase(':memory:');
+        expect(yield* database.getCommunityPath('msfs2020')).toBeNull();
+        yield* database.replaceInventory('msfs2020', '/Scanned', [addon]);
+        expect(yield* database.getCommunityPath('msfs2020')).toBeNull();
+        yield* database.saveCommunityPath('msfs2020', '/Community');
+        yield* database.saveCommunityPath('msfs2024', '/Other');
+
+        const select = vi.spyOn(database.db, 'select');
+        expect(yield* database.getCommunityPath('msfs2020')).toBe('/Community');
+        expect(select).toHaveBeenCalledExactlyOnceWith({
+          communityPath: simulatorSettings.communityPath,
+        });
       })
     )
   );
