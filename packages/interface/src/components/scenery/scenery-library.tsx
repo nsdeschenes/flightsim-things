@@ -277,7 +277,7 @@ function filterInstallations(records: Installation[], filters: SceneryFilters) {
       matchesAirport(record, filters.airport) &&
       matchesSimulator(record, filters.simulator) &&
       matchesLocation(record, filters.location) &&
-      matchesSearch(record, search)
+      (!search || matchesSearch(record, search))
   );
 }
 
