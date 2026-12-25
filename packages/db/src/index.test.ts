@@ -25,6 +25,18 @@ const addon = {
   manifestJson: '{"title":"Sample Aircraft"}',
 };
 
+const airport = {
+  simulator: 'msfs2020' as const,
+  folderName: addon.folderName,
+  sourceKey: 'scenery/airport.xml#airport:KAAA',
+  icaoCode: 'KAAA',
+  iataCode: null,
+  name: 'Scanned airport',
+  elevationMeters: null,
+  latitude: null,
+  longitude: null,
+};
+
 function migration(name: RegExp) {
   return expect.objectContaining({
     name: expect.stringMatching(name),
@@ -115,6 +127,69 @@ test('reads only the saved community path for the requested simulator', async ()
         expect(select).toHaveBeenCalledExactlyOnceWith({
           communityPath: simulatorSettings.communityPath,
         });
+      })
+    )
+  );
+});
+
+test('reads the ordered library in three selects and ignores unsupported simulators', async () => {
+  await using directory = await mkdtempDisposable(join(tmpdir(), 'flightsim-db-'));
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const database = yield* openDatabase(join(directory.path, 'test.sqlite'));
+        const simulator = 'msfs2024' as const;
+        const first = {...addon, simulator, folderName: 'z', name: 'First'};
+        const second = {...addon, simulator, folderName: 'a'};
+        const third = {...addon, simulator, folderName: 'b'};
+        const bmp = {...addon, simulator, folderName: 'c', name: '\uE000'};
+        const supplementary = {...addon, simulator, folderName: 'd', name: '\u{10000}'};
+        const firstAirport = {...airport, simulator, folderName: 'a', sourceKey: 'a.xml'};
+        const nextSource = {...firstAirport, sourceKey: 'z.xml'};
+        const nextFolder = {...firstAirport, folderName: 'b'};
+        yield* database.saveCommunityPath(simulator, '/Community');
+        const inventory = yield* database.replaceInventory(
+          simulator,
+          '/Packages',
+          [supplementary, third, second, bmp, first],
+          [nextFolder, nextSource, firstAirport]
+        );
+        yield* Effect.promise(() =>
+          database.db.$client.exec(`
+            INSERT INTO simulator_settings (simulator) VALUES ('unknown');
+            INSERT INTO addons (simulator, folderName, folderPath, name, manifestJson)
+              VALUES ('unknown', 'a', '/a', 'Unknown', '{}');
+            INSERT INTO airports (simulator, folderName, sourceKey)
+              VALUES ('unknown', 'a', 'a.xml');
+          `)
+        );
+
+        using prepare = vi.spyOn(database.db.$client, 'prepare');
+        const library = yield* database.getLibrary();
+        expect(
+          prepare.mock.calls.filter(([query]) => /^select /i.test(query))
+        ).toHaveLength(3);
+        expect(library[1].addons.map(row => row.folderName)).toEqual([
+          'z',
+          'a',
+          'b',
+          'c',
+          'd',
+        ]);
+        expect(library).toEqual([
+          {
+            simulator: 'msfs2020',
+            communityPath: null,
+            scannedPath: null,
+            scannedAt: null,
+            addons: [],
+            airports: [],
+          },
+          {
+            ...inventory,
+            airports: [firstAirport, nextSource, nextFolder],
+          },
+        ]);
       })
     )
   );
@@ -226,8 +301,13 @@ test('serializes concurrent inventory transactions on the shared connection', as
         const nextAddon = {...addon, simulator: 'msfs2024' as const};
         const inventories = yield* Effect.all(
           [
-            database.replaceInventory('msfs2020', '/Community/2020', [addon]),
-            database.replaceInventory('msfs2024', '/Community/2024', [nextAddon]),
+            database.replaceInventory('msfs2020', '/Community/2020', [addon], [airport]),
+            database.replaceInventory(
+              'msfs2024',
+              '/Community/2024',
+              [nextAddon],
+              [{...airport, simulator: 'msfs2024'}]
+            ),
           ],
           {concurrency: 'unbounded'}
         );
@@ -247,17 +327,6 @@ test('retains airport metadata only while the installed package folder stays the
     Effect.scoped(
       Effect.gen(function* () {
         const database = yield* openDatabase(join(directory.path, 'test.sqlite'));
-        const airport = {
-          simulator: 'msfs2020' as const,
-          folderName: addon.folderName,
-          sourceKey: 'scenery/airport.xml#airport:KAAA',
-          icaoCode: 'KAAA',
-          iataCode: null,
-          name: 'Scanned airport',
-          elevationMeters: null,
-          latitude: null,
-          longitude: null,
-        };
         const metadata = {name: 'Enriched airport', elevationMeters: 120};
         const enriched = {...airport, ...metadata};
         yield* database.replaceInventory('msfs2020', '/Community', [addon], [airport]);
