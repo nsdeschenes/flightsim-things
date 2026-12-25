@@ -309,6 +309,19 @@ test('release rejects an unexpected or duplicated target directory', () =>
     );
   }));
 
+function craftPattern(value) {
+  const match = /^\/(.+)\/([a-z]*)$/s.exec(value);
+  assert.ok(match, 'Expected a slash-delimited Craft pattern');
+  return new RegExp(match[1], match[2]);
+}
+
+test('Craft patterns require both delimiters and respect regular expression flags', () => {
+  assert.throws(() => craftPattern('/^SHA256SUMS$'), /slash-delimited/);
+  assert.throws(() => craftPattern('^SHA256SUMS$/'), /slash-delimited/);
+  assert.throws(() => craftPattern('/^SHA256SUMS$/xyz'), SyntaxError);
+  assert.ok(craftPattern('/^sha256sums$/i').test('SHA256SUMS'));
+});
+
 test('Craft requires and publishes every registered target and its acceptance context', () => {
   const targets = JSON.parse(readFileSync(join(scripts, 'release-targets.json'), 'utf8'));
   assert.deepEqual(Object.keys(targets).sort(), [
@@ -327,9 +340,8 @@ test('Craft requires and publishes every registered target and its acceptance co
     craft.statusProvider.config.contexts.toSorted(),
     [...contexts, stage.name, tooling.name].sort()
   );
-  const pattern = value => new RegExp(value.slice(1, -1));
-  const required = craft.requireNames.map(pattern);
-  const included = pattern(
+  const required = craft.requireNames.map(craftPattern);
+  const included = craftPattern(
     craft.targets.find(target => target.name === 'github').includeNames
   );
   const expected = [...installers.map(([, , , filename]) => filename), 'SHA256SUMS'];

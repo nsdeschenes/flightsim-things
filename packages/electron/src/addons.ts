@@ -88,12 +88,17 @@ const readRootCandidates = Effect.fn(function* (
     return null;
   }
   const sources = new Map<string, Dirent[]>();
-  const selected = candidates.filter(entry =>
-    sourceNames[simulator].some(name => hasName(entry, name))
-  );
-  // A custom folder may contain a package named Official, even for another simulator.
-  for (const entry of selected.length ? selected : candidates) {
+  for (const entry of candidates) {
     const directory = join(root, entry.name);
+    if (!sourceNames[simulator].some(name => hasName(entry, name))) {
+      // A standalone package can share another simulator's source name. A broken
+      // link there must not prevent scanning this simulator's own sources.
+      const manifest = fileSystem(() => stat(join(directory, 'manifest.json')));
+      if (yield* Effect.isSuccess(manifest)) {
+        return null;
+      }
+      continue;
+    }
     const children = yield* readDirectory(directory);
     if (children.some(child => hasName(child, 'manifest.json'))) {
       return null;
