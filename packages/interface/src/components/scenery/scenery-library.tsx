@@ -187,6 +187,9 @@ function matchesLocation(record: Installation, location: string) {
 }
 
 function matchesSearch(record: Installation, search: string) {
+  if (!search) {
+    return true;
+  }
   const codes =
     record.kind === 'airport' ? [record.airport.icaoCode, record.airport.iataCode] : [];
   return [
@@ -277,7 +280,7 @@ function filterInstallations(records: Installation[], filters: SceneryFilters) {
       matchesAirport(record, filters.airport) &&
       matchesSimulator(record, filters.simulator) &&
       matchesLocation(record, filters.location) &&
-      (!search || matchesSearch(record, search))
+      matchesSearch(record, search)
   );
 }
 
