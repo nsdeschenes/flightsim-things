@@ -60,13 +60,19 @@ export function flightAirports(scans: SimulatorInventory[]) {
   return {
     byCode,
     suggestions(query: string) {
-      return codes
-        .filter(
-          code =>
-            code.includes(query) ||
-            groups.get(code)?.some(airport => matchesAirportAlias(airport, query))
-        )
-        .slice(0, 12);
+      const matches: string[] = [];
+      for (const code of codes) {
+        if (
+          code.includes(query) ||
+          groups.get(code)?.some(airport => matchesAirportAlias(airport, query))
+        ) {
+          matches.push(code);
+          if (matches.length === 12) {
+            break;
+          }
+        }
+      }
+      return matches;
     },
   };
 }
