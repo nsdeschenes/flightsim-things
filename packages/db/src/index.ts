@@ -9,7 +9,6 @@ import type {Scope} from 'effect';
 
 import {simulators} from '@flightsim-things/contract';
 import type {
-  Addon,
   Airport,
   Flight,
   FlightDraft,
@@ -20,6 +19,8 @@ import type {
 
 import * as schema from './schema.js';
 
+export type ScannedAddon = typeof schema.addons.$inferSelect;
+
 // Even the widest insert (11 airport columns) stays below 999 bind parameters.
 const insertBatchSize = 80;
 
@@ -27,8 +28,16 @@ const airportColumns = Struct.omit(getColumns(schema.airports), [
   'nameEnriched',
   'iataEnriched',
 ]);
+const enrichmentFields = [
+  'simulator',
+  'folderName',
+  'sourceKey',
+  'icaoCode',
+  'iataCode',
+] as const;
 type StoredAirport = typeof schema.airports.$inferSelect;
 
+export type EnrichmentAirport = Pick<Airport, (typeof enrichmentFields)[number]>;
 export type AirportMetadata = Partial<
   Pick<
     Airport,
@@ -36,7 +45,7 @@ export type AirportMetadata = Partial<
   >
 >;
 export interface AirportUpdate {
-  airport: Airport;
+  airport: EnrichmentAirport;
   metadata: AirportMetadata;
 }
 
@@ -65,7 +74,7 @@ function createDatabase(client: Awaited<ReturnType<typeof connect>>) {
   return drizzle({client, relations: defineRelations(schema)});
 }
 
-function airportIdentity(airport: Airport) {
+function airportIdentity(airport: EnrichmentAirport) {
   return and(
     eq(schema.airports.simulator, airport.simulator),
     eq(schema.airports.folderName, airport.folderName),
@@ -151,7 +160,7 @@ export function openDatabase(
         );
         const addons = yield* native('read addons', () =>
           db
-            .select()
+            .select(Struct.omit(getColumns(schema.addons), ['manifestJson']))
             .from(schema.addons)
             .where(eq(schema.addons.simulator, simulator))
             .orderBy(schema.addons.name, schema.addons.folderName)
@@ -216,7 +225,27 @@ export function openDatabase(
             return flight;
           })
         ),
+      getCommunityPath: simulator =>
+        exclusive(
+          native('read community path', async () => {
+            const [settings] = await db
+              .select({communityPath: schema.simulatorSettings.communityPath})
+              .from(schema.simulatorSettings)
+              .where(eq(schema.simulatorSettings.simulator, simulator));
+            return settings?.communityPath ?? null;
+          })
+        ),
       getInventory: simulator => exclusive(getInventory(simulator)),
+      getAirportsForEnrichment: simulator =>
+        exclusive(
+          native('read airports for enrichment', () =>
+            db
+              .select(Struct.pick(airportColumns, enrichmentFields))
+              .from(schema.airports)
+              .where(eq(schema.airports.simulator, simulator))
+              .orderBy(schema.airports.folderName, schema.airports.sourceKey)
+          )
+        ),
       getLibrary: () => exclusive(Effect.forEach(simulators, getInventory)),
       saveCommunityPath: (simulator, communityPath) =>
         writeInventory(
@@ -367,7 +396,11 @@ export interface AddonDatabase {
   getFlights(): Effect.Effect<Flight[], DatabaseError>;
   addFlight(draft: FlightDraft): Effect.Effect<Flight, DatabaseError>;
   setFlightStatus(id: number, status: FlightStatus): Effect.Effect<Flight, DatabaseError>;
+  getCommunityPath(simulator: SimulatorId): Effect.Effect<string | null, DatabaseError>;
   getInventory(simulator: SimulatorId): Effect.Effect<SimulatorInventory, DatabaseError>;
+  getAirportsForEnrichment(
+    simulator: SimulatorId
+  ): Effect.Effect<EnrichmentAirport[], DatabaseError>;
   getLibrary(): Effect.Effect<SimulatorInventory[], DatabaseError>;
   saveCommunityPath(
     simulator: SimulatorId,
@@ -376,7 +409,7 @@ export interface AddonDatabase {
   replaceInventory(
     simulator: SimulatorId,
     scannedPath: string,
-    addons: Addon[],
+    addons: ScannedAddon[],
     airports?: Airport[],
     incompleteAirportFolders?: string[]
   ): Effect.Effect<SimulatorInventory, DatabaseError>;

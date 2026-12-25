@@ -4,12 +4,13 @@ import {join} from 'node:path';
 
 import {Effect, Exit, Scope} from 'effect';
 
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 
 import {openDatabase} from '@flightsim-things/db';
 import {databaseFixture} from './database-fixture.js';
 
 import {createAddonLibrary, parseCommunityPath, parseSimulator} from './addons.js';
+import {seedDemoLibrary} from './demo.js';
 
 async function writePackage(root: string, folder: string, title: string) {
   const directory = join(root, folder);
@@ -56,6 +57,14 @@ test('scans real packages and links, persists metadata and reconciles each simul
     await mkdir(join(community, 'missing-title'));
     await writeFile(join(community, 'missing-title', 'manifest.json'), '{}');
     await writeFile(join(community, 'readme.txt'), 'Not a package');
+    await symlink(
+      join(directory, 'missing'),
+      join(community, 'broken-link'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
+    if (process.platform !== 'win32') {
+      await symlink('readme.txt', join(community, 'file-link'));
+    }
     database = await Effect.runPromise(
       openDatabase(databasePath).pipe(Effect.provideService(Scope.Scope, scope))
     );
@@ -72,7 +81,6 @@ test('scans real packages and links, persists metadata and reconciles each simul
         version: '1.2.3',
         creator: 'Test Creator',
         contentType: 'AIRCRAFT',
-        manifestJson: await readFile(join(linked, 'manifest.json'), 'utf8'),
       },
       {
         simulator: 'msfs2020',
@@ -82,10 +90,6 @@ test('scans real packages and links, persists metadata and reconciles each simul
         version: '1.2.3',
         creator: 'Test Creator',
         contentType: 'AIRCRAFT',
-        manifestJson: await readFile(
-          join(community, 'aircraft', 'manifest.json'),
-          'utf8'
-        ),
       },
       {
         simulator: 'msfs2020',
@@ -95,11 +99,23 @@ test('scans real packages and links, persists metadata and reconciles each simul
         version: null,
         creator: null,
         contentType: null,
-        manifestJson: '{}',
       },
+    ]);
+    expect(
+      await database.db.all('SELECT manifestJson FROM addons ORDER BY name')
+    ).toEqual([
+      {manifestJson: await readFile(join(linked, 'manifest.json'), 'utf8')},
+      {
+        manifestJson: await readFile(
+          join(community, 'aircraft', 'manifest.json'),
+          'utf8'
+        ),
+      },
+      {manifestJson: '{}'},
     ]);
     expect(first.warnings.map(warning => warning.folderName)).toEqual([
       'broken',
+      'broken-link',
       'invalid-manifest',
       'missing-manifest',
     ]);
@@ -129,9 +145,13 @@ test('scans real packages and links, persists metadata and reconciles each simul
       'Sample Aircraft',
       'missing-title',
     ]);
-    expect(JSON.parse(msfs2020.addons[0].manifestJson).dependencies).toEqual([
-      {name: 'base-package', package_version: '1.0.0'},
-    ]);
+    expect(
+      await database.db.get(
+        "SELECT manifestJson FROM addons WHERE simulator = 'msfs2020' AND folderName = 'aircraft'"
+      )
+    ).toEqual({
+      manifestJson: await readFile(join(community, 'aircraft', 'manifest.json'), 'utf8'),
+    });
     await rm(join(community, 'aircraft'), {recursive: true});
     await rm(join(community, 'missing-title'), {recursive: true});
     const empty = await Effect.runPromise(createAddonLibrary(database).scan('msfs2020'));
@@ -145,6 +165,21 @@ test('scans real packages and links, persists metadata and reconciles each simul
     await Effect.runPromise(Scope.close(scope, Exit.void));
     await rm(directory, {recursive: true, force: true});
   }
+});
+
+test('demo startup and rescans check saved paths without loading the full inventory', async () => {
+  await using fixture = await databaseFixture();
+  const {database, directory} = fixture;
+  await Effect.runPromise(database.saveCommunityPath('msfs2020', directory));
+  const getInventory = vi.spyOn(database, 'getInventory');
+
+  await Effect.runPromise(seedDemoLibrary(database));
+  expect(await Effect.runPromise(database.getCommunityPath('msfs2020'))).toBe(directory);
+  const {inventory} = await Effect.runPromise(
+    createAddonLibrary(database).scan('msfs2024')
+  );
+  expect(inventory.addons.length).toBeGreaterThan(0);
+  expect(getInventory).not.toHaveBeenCalled();
 });
 
 test('failed scans preserve the previous inventory and queued operations recover', async () => {
@@ -306,10 +341,11 @@ test('falls back from malformed overrides, accepts sparse manifests, and preserv
       version: null,
       creator: null,
       contentType: 'SCENERY',
-      manifestJson:
-        '{"title":" ","content_type":"SCENERY","creator":42,"package_version":[]}',
     },
   ]);
+  expect(await database.db.get('SELECT manifestJson FROM addons')).toEqual({
+    manifestJson: await readFile(join(downloaded, 'manifest.json'), 'utf8'),
+  });
   expect(scanned.inventory.airports).toEqual([]);
   expect(scanned.warnings.map(warning => warning.folderName)).toEqual(['Override']);
   await rm(official, {recursive: true});

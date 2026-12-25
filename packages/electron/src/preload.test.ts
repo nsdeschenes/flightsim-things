@@ -30,7 +30,6 @@ const inventory: SimulatorInventory = {
       version: null,
       creator: null,
       contentType: null,
-      manifestJson: '{}',
     },
   ],
   airports: [

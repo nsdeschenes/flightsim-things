@@ -6,14 +6,13 @@ import {Effect, Semaphore} from 'effect';
 
 import {simulators} from '@flightsim-things/contract';
 import type {
-  Addon,
   Airport,
   EnrichmentProgress,
   ScanResult,
   ScanWarning,
   SimulatorId,
 } from '@flightsim-things/contract';
-import type {AddonDatabase} from '@flightsim-things/db';
+import type {AddonDatabase, ScannedAddon} from '@flightsim-things/db';
 
 import {discoverAirports} from './airport-discovery.js';
 import {enrichInstalledAirports} from './airport-enrichment.js';
@@ -202,7 +201,7 @@ const scanPackageSources = Effect.fn(function* (
   simulator: SimulatorId,
   sources: PackageSource[]
 ) {
-  const installed = new Map<string, Addon>();
+  const installed = new Map<string, ScannedAddon>();
   const airports: Airport[] = [];
   const incompleteAirportFolders: string[] = [];
   const warnings: ScanWarning[] = [];
@@ -220,7 +219,10 @@ const scanPackageSources = Effect.fn(function* (
       }
       const folderPath = join(source.directory, entry.name);
       yield* Effect.gen(function* () {
-        if (!(yield* fileSystem(() => stat(folderPath))).isDirectory()) {
+        if (
+          entry.isSymbolicLink() &&
+          !(yield* fileSystem(() => stat(folderPath))).isDirectory()
+        ) {
           return;
         }
         const manifestJson = yield* fileSystem(() =>
@@ -235,7 +237,7 @@ const scanPackageSources = Effect.fn(function* (
           );
         }
         const fields = manifest as Record<string, unknown>;
-        const addon: Addon = {
+        const addon: ScannedAddon = {
           simulator,
           folderName: entry.name,
           folderPath,
@@ -292,7 +294,7 @@ export function createAddonLibrary(database: AddonDatabase) {
     scan: (simulator: SimulatorId) =>
       operations.withPermit(
         Effect.gen(function* () {
-          const {communityPath} = yield* database.getInventory(simulator);
+          const communityPath = yield* database.getCommunityPath(simulator);
           if (!communityPath) {
             return yield* Effect.fail(
               new ValidationError({

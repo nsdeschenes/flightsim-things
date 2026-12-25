@@ -6,12 +6,12 @@ import {sql} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/tursodatabase/database';
 import {migrate} from 'drizzle-orm/tursodatabase/migrator';
 import {Effect} from 'effect';
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 
 import {DatabaseError, openDatabase} from './index.js';
-import {addons} from './schema.js';
+import {addons, simulatorSettings} from './schema.js';
 
-const addon = {
+const inventoryAddon = {
   simulator: 'msfs2020' as const,
   folderName: 'sample-aircraft',
   folderPath: '/Community/sample-aircraft',
@@ -19,6 +19,9 @@ const addon = {
   version: '1.0.0',
   creator: 'Test Creator',
   contentType: 'AIRCRAFT',
+};
+const addon = {
+  ...inventoryAddon,
   manifestJson: '{"title":"Sample Aircraft"}',
 };
 
@@ -80,14 +83,38 @@ test('lazily migrates once, closes its scope, and preserves inventory across con
           communityPath: '/Community',
           scannedPath: '/Community',
           scannedAt: expect.any(String),
-          addons: [addon],
+          addons: [inventoryAddon],
           airports: [],
         });
+        expect(yield* Effect.promise(() => second.db.select().from(addons))).toEqual([
+          addon,
+        ]);
         expect(
           yield* Effect.promise(() =>
             second.db.all(sql`SELECT * FROM __drizzle_migrations`)
           )
         ).toEqual(first.migrations);
+      })
+    )
+  );
+});
+
+test('reads only the saved community path for the requested simulator', async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const database = yield* openDatabase(':memory:');
+        expect(yield* database.getCommunityPath('msfs2020')).toBeNull();
+        yield* database.replaceInventory('msfs2020', '/Scanned', [addon]);
+        expect(yield* database.getCommunityPath('msfs2020')).toBeNull();
+        yield* database.saveCommunityPath('msfs2020', '/Community');
+        yield* database.saveCommunityPath('msfs2024', '/Other');
+
+        const select = vi.spyOn(database.db, 'select');
+        expect(yield* database.getCommunityPath('msfs2020')).toBe('/Community');
+        expect(select).toHaveBeenCalledExactlyOnceWith({
+          communityPath: simulatorSettings.communityPath,
+        });
       })
     )
   );
@@ -247,8 +274,8 @@ test('serializes concurrent inventory transactions on the shared connection', as
           {concurrency: 'unbounded'}
         );
         expect(inventories.map(inventory => inventory.addons)).toEqual([
-          [addon],
-          [nextAddon],
+          [inventoryAddon],
+          [{...inventoryAddon, simulator: 'msfs2024'}],
         ]);
         expect(yield* database.getLibrary()).toEqual(inventories);
       })

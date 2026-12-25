@@ -102,8 +102,8 @@ test.each(['save path', 'scan', 'enrich'])(
     await f.seed([airport('KAAA')]);
     const previous = await Effect.runPromise(f.database.getInventory('msfs2020'));
 
-    // Scanning and enrichment first read the input inventory. Fail only the output read.
-    const outputRead = operation === 'save path' ? 1 : 2;
+    // Only scanning reads settings before the output inventory.
+    const outputRead = operation === 'scan' ? 2 : 1;
     let settingsReads = 0;
     const client = f.database.db.$client;
     const prepare = client.prepare.bind(client);
@@ -129,7 +129,9 @@ test.each(['save path', 'scan', 'enrich'])(
         )
       );
     };
-    await expect(request()).rejects.toThrow(/read settings|update the addon database/);
+    await expect(request()).rejects.toThrow(
+      operation === 'enrich' ? /update the addon database/ : /read settings/
+    );
     spy.mockRestore();
     expect(settingsReads).toBe(outputRead);
     expect(await Effect.runPromise(f.database.getInventory('msfs2020'))).toEqual(
@@ -318,6 +320,28 @@ test('scans old scenery sources, groups paginated exact matches, and preserves e
   } finally {
     await Effect.runPromise(Scope.close(reopenedScope, Exit.void));
   }
+});
+
+test('reads only airport identities and codes before lookup and returns fresh inventory without matches', async () => {
+  await using f = await fixture();
+  const original = airport('KAAA');
+  await f.seed([original]);
+  const prepare = vi.spyOn(f.database.db.$client, 'prepare');
+  let preflight: string[] = [];
+  const result = await Effect.runPromise(
+    enrichInstalledAirports(f.database, 'msfs2020', key, async () => {
+      preflight = prepare.mock.calls.map(([sql]) => sql);
+      await Effect.runPromise(f.database.saveCommunityPath('msfs2020', '/Updated'));
+      return json(page([]));
+    })
+  );
+  prepare.mockRestore();
+  expect(preflight).toHaveLength(1);
+  expect(preflight[0]).toMatch(/^select .*\bfrom "airports"/i);
+  expect(preflight[0]).not.toMatch(/"name"|elevationMeters|latitude|longitude/i);
+  expect(result.summary.unmatched).toBe(1);
+  expect(result.inventory.communityPath).toBe('/Updated');
+  expect(result.inventory.airports).toEqual([original]);
 });
 
 test('progress counts skipped airports and groups of installations, not response pages', async () => {

@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import {geoArea, geoCentroid, geoGraticule, geoPath, type GeoProjection} from 'd3-geo';
+import {useMemo} from 'react';
 import {feature, mesh} from 'topojson-client';
 import type {GeometryCollection, Topology} from 'topojson-specification';
 import data from 'world-atlas/countries-110m.json?raw';
@@ -44,7 +45,10 @@ export function Atlas({
   projection: GeoProjection;
   markers: {x: number; y: number}[];
 }) {
-  const path = geoPath(projection);
+  const paths = useMemo(() => {
+    const path = geoPath(projection);
+    return {grid: path(grid)!, land: path(land)!, borders: path(borders)!};
+  }, [projection]);
   const labels: {x: number; y: number; name: string; radius: number}[] = [];
   const scale = projection.scale();
   for (const {name, center, radius} of countries.filter(
@@ -70,7 +74,7 @@ export function Atlas({
   return (
     <g aria-hidden="true" pointerEvents="none">
       <path
-        d={path(grid)!}
+        d={paths.grid}
         fill="none"
         stroke={colors.mapLandBorder}
         strokeOpacity={0.5}
@@ -78,13 +82,13 @@ export function Atlas({
       />
       <path
         data-testid="map-land"
-        d={path(land)!}
+        d={paths.land}
         fill={colors.mapLand}
         stroke={colors.mapLandBorder}
         strokeWidth={0.9}
       />
       <path
-        d={path(borders)!}
+        d={paths.borders}
         fill="none"
         stroke={colors.mapLandBorder}
         strokeWidth={0.6}
