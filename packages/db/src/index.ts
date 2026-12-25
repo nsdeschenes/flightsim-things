@@ -4,7 +4,7 @@ import {connect} from '@tursodatabase/database';
 import {and, defineRelations, desc, eq, getColumns, isNull} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/tursodatabase/database';
 import {migrate} from 'drizzle-orm/tursodatabase/migrator';
-import {Effect, Semaphore, Struct} from 'effect';
+import {Array, Effect, Semaphore, Struct} from 'effect';
 import type {Scope} from 'effect';
 
 import {simulators} from '@flightsim-things/contract';
@@ -21,6 +21,9 @@ import type {
 import * as schema from './schema.js';
 
 export type ScannedAddon = typeof schema.addons.$inferSelect;
+
+// Even the widest insert (11 airport columns) stays below 999 bind parameters.
+const insertBatchSize = 80;
 
 const airportColumns = Struct.omit(getColumns(schema.airports), [
   'nameEnriched',
@@ -341,24 +344,22 @@ export function openDatabase(
             yield* native('delete addons', () =>
               db.delete(schema.addons).where(eq(schema.addons.simulator, simulator))
             );
-            for (const addon of addons) {
-              yield* native('insert addon', () =>
-                db.insert(schema.addons).values({...addon, simulator})
-              );
+            for (const batch of Array.chunksOf(addons, insertBatchSize)) {
+              const rows = batch.map(addon => ({...addon, simulator}));
+              yield* native('insert addon', () => db.insert(schema.addons).values(rows));
             }
             yield* native('delete airports', () =>
               db.delete(schema.airports).where(eq(schema.airports.simulator, simulator))
             );
             const incomplete = new Set(incompleteAirportFolders);
+            const airportRows: StoredAirport[] = [];
             const previousByFolder = new Map<string, Map<string, StoredAirport>>();
             for (const {airport, folderPath} of previousAirports) {
               if (folderPaths.get(airport.folderName) !== folderPath) {
                 continue;
               }
               if (incomplete.has(airport.folderName)) {
-                yield* native('insert airport', () =>
-                  db.insert(schema.airports).values(airport)
-                );
+                airportRows.push(airport);
                 continue;
               }
               const folder =
@@ -372,10 +373,11 @@ export function openDatabase(
                 airport,
                 previousByFolder.get(airport.folderName)
               );
+              airportRows.push(mergeAirportMetadata(airport, previous, simulator));
+            }
+            for (const batch of Array.chunksOf(airportRows, insertBatchSize)) {
               yield* native('insert airport', () =>
-                db
-                  .insert(schema.airports)
-                  .values(mergeAirportMetadata(airport, previous, simulator))
+                db.insert(schema.airports).values(batch)
               );
             }
             yield* native('save scan settings', () =>
