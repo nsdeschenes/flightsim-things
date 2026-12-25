@@ -60,12 +60,12 @@ export function flightAirports(scans: SimulatorInventory[]) {
   return {
     byCode,
     suggestions(query: string) {
+      const matchesCode = (code: string) =>
+        code.includes(query) ||
+        groups.get(code)?.some(airport => matchesAirportAlias(airport, query));
       const matches: string[] = [];
       for (const code of codes) {
-        if (
-          code.includes(query) ||
-          groups.get(code)?.some(airport => matchesAirportAlias(airport, query))
-        ) {
+        if (matchesCode(code)) {
           matches.push(code);
           if (matches.length === 12) {
             break;
