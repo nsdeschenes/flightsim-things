@@ -248,11 +248,7 @@ export const discoverAirports = Effect.fn(function* (addon: Addon) {
       Effect.succeed({
         airports: [],
         complete: false,
-        warnings: [
-          error instanceof Error
-            ? `Airport discovery failed. ${error.message}`
-            : 'Airport discovery failed.',
-        ],
+        warnings: [`Airport discovery failed. ${error.message}`],
       } satisfies AirportDiscovery)
     )
   );

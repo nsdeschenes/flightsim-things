@@ -1,3 +1,4 @@
+import {formProps} from '../form-props';
 import {feedbackStyles} from '../styles/feedback';
 import {Collapsible} from '@base-ui/react/collapsible';
 import {FormField} from './form-field';
@@ -29,13 +30,6 @@ type ScanMutation = UseMutationResult<
   Error,
   ScanAction
 >;
-
-function scanActivity(mutation: ScanMutation) {
-  if (mutation.isPending) {
-    return mutation.variables;
-  }
-  return mutation.status;
-}
 
 export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) {
   const savedPath = inventory.communityPath ?? '';
@@ -70,19 +64,13 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
   const mutation = useMutation(mutationOptions);
   const busy = mutation.isPending || pendingMutations > 0;
   const {dirty, canSave, canScan} = scanPermissions(busy, path, savedPath);
-  const activity = scanActivity(mutation);
+  const activity = mutation.isPending ? mutation.variables : undefined;
   const label = simulatorLabel(inventory.simulator);
 
   return (
     <Section aria-label={label}>
       <Heading>{label}</Heading>
-      <form
-        noValidate
-        onSubmit={event => {
-          event.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
+      <form {...formProps(form)}>
         <form.Field
           name="communityPath"
           validators={{
@@ -153,7 +141,7 @@ function ScanActions({
 }: {
   canSave: boolean;
   canScan: boolean;
-  activity: ReturnType<typeof scanActivity>;
+  activity: ScanAction | undefined;
   onScan: () => void;
 }) {
   return (

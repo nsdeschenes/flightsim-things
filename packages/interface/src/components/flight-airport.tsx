@@ -119,7 +119,6 @@ const styles = stylex.create({
   popup: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderStyle: 'solid',
     borderColor: colors.controlBorder,
     borderRadius: radii.control,
     width: 'min(360px, var(--available-width))',

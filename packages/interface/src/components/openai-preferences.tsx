@@ -1,3 +1,4 @@
+import {formProps} from '../form-props';
 import type {OpenAiPreferences} from '@flightsim-things/contract';
 import {defaultOpenAiPreferences} from '@flightsim-things/contract/openai';
 import * as stylex from '@stylexjs/stylex';
@@ -50,13 +51,7 @@ function PreferencesForm({saved}: {saved: OpenAiPreferences | undefined}) {
     },
   });
   return (
-    <form
-      noValidate
-      onSubmit={event => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form {...formProps(form)}>
       <Controls>
         <form.Field name="reasoningEffort">
           {field => (

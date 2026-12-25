@@ -15,7 +15,6 @@ test('unstyled content and controls start without browser decoration', async ({p
       const style = getComputedStyle(fixture.querySelector(selector)!, pseudo);
       return {
         border: style.borderTopWidth,
-        borderStyle: style.borderTopStyle,
         background: style.backgroundColor,
         font: style.fontFamily,
         fontSize: style.fontSize,

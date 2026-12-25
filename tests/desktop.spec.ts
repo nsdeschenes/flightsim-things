@@ -17,6 +17,19 @@ function launchDesktop(directory: string) {
   });
 }
 
+async function scanDemoPackages(page: Page) {
+  for (const simulator of ['msfs2020', 'msfs2024'] as const) {
+    await page.evaluate(
+      async ({simulator, path}) => {
+        await window.desktop!.saveCommunityPath(simulator, path);
+        await window.desktop!.scanAddons(simulator);
+      },
+      {simulator, path: resolve('fixtures/community', simulator)}
+    );
+  }
+  await page.reload();
+}
+
 async function expectInventoryCell(
   page: Page,
   name: string,
@@ -34,16 +47,12 @@ test('desktop scans and persists simulator inventories through the isolated prel
     const community2020 = join(directory, 'Community 2020');
     const packages2024 = join(directory, 'MSFS 2024 Packages');
     const community2024 = join(packages2024, 'Community');
-    for (const [community, title] of [
-      [community2020, 'Desktop Aircraft'],
-      [community2024, 'Desktop Airport'],
-    ]) {
-      await mkdir(join(community, 'sample-addon'), {recursive: true});
-      await writeFile(
-        join(community, 'sample-addon', 'manifest.json'),
-        JSON.stringify({title, creator: 'Desktop Test', package_version: '2.0.0'})
-      );
-    }
+    const metadata = {creator: 'Desktop Test', package_version: '2.0.0'};
+    await mkdir(join(community2020, 'sample-addon'), {recursive: true});
+    await writeFile(
+      join(community2020, 'sample-addon', 'manifest.json'),
+      JSON.stringify({...metadata, title: 'Desktop Aircraft'})
+    );
     await mkdir(join(community2024, 'sample-addon', 'scenery'), {recursive: true});
     await writeFile(
       join(community2024, 'sample-addon', 'layout.json'),
@@ -58,8 +67,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
       JSON.stringify({
         title: 'Desktop Airport',
         content_type: 'SCENERY',
-        creator: 'Desktop Test',
-        package_version: '2.0.0',
+        ...metadata,
       })
     );
     const downloadedScenery = join(packages2024, 'Official2024', 'OneStore');
@@ -656,16 +664,7 @@ test('pilots can review a SimBrief plan and track flights across restarts', asyn
     const log = page.getByRole('region', {name: 'Flight log'});
     await expect(log.getByText('KSEA → KPDX')).toBeVisible();
     await expect(log.getByRole('link')).toHaveCount(0);
-    for (const simulator of ['msfs2020', 'msfs2024'] as const) {
-      await page.evaluate(
-        async ({simulator, path}) => {
-          await window.desktop!.saveCommunityPath(simulator, path);
-          await window.desktop!.scanAddons(simulator);
-        },
-        {simulator, path: resolve('fixtures/community', simulator)}
-      );
-    }
-    await page.reload();
+    await scanDemoPackages(page);
     await expect(log.getByRole('link', {name: 'KSEA'})).toBeVisible();
     await expect(log.getByRole('link', {name: 'KPDX'})).toHaveCount(0);
     const departure = page.getByLabel('Departure');
@@ -761,16 +760,7 @@ test('library filters scanned packages and links the chosen installation to scen
     const page = await app.firstWindow();
     await expect(page.getByRole('link', {name: 'Plan a flight'})).toBeVisible();
     await expect(page.getByRole('link', {name: 'Open Settings'})).toBeVisible();
-    for (const simulator of ['msfs2020', 'msfs2024'] as const) {
-      await page.evaluate(
-        async ({simulator, path}) => {
-          await window.desktop!.saveCommunityPath(simulator, path);
-          await window.desktop!.scanAddons(simulator);
-        },
-        {simulator, path: resolve('fixtures/community', simulator)}
-      );
-    }
-    await page.reload();
+    await scanDemoPackages(page);
     await expect(page.getByRole('table')).toHaveCount(2);
     await page.keyboard.press('/');
     const search = page.getByRole('searchbox', {name: 'Search add-ons'});

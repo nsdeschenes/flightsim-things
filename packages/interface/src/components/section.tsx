@@ -5,9 +5,7 @@ import {spacing} from '../styles/spacing.stylex';
 import {radii} from '../styles/radii.stylex';
 import type {ComponentPropsWithRef, ReactElement} from 'react';
 
-export type SectionProps = ComponentPropsWithRef<'section'>;
-
-export function Section(props: SectionProps): ReactElement {
+export function Section(props: ComponentPropsWithRef<'section'>): ReactElement {
   return <section {...mergeProps<'section'>(stylex.props(styles.root), props)} />;
 }
 
@@ -21,7 +19,6 @@ const styles = stylex.create({
     backgroundColor: colors.surface,
     borderRadius: radii.panel,
     borderWidth: 1,
-    borderStyle: 'solid',
     borderColor: colors.border,
   },
 });

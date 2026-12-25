@@ -70,6 +70,15 @@ function airportIdentity(airport: Airport) {
   );
 }
 
+function previousAirport(airport: Airport, folder?: Map<string, StoredAirport>) {
+  const exact = folder?.get(airport.sourceKey);
+  if (exact && (airport.icaoCode === null || exact.icaoCode === airport.icaoCode)) {
+    return exact;
+  }
+  const inferred = folder?.get('#package-name-airport');
+  return inferred?.icaoCode === airport.icaoCode ? inferred : undefined;
+}
+
 function mergeAirportMetadata(
   airport: Airport,
   previous: StoredAirport | undefined,
@@ -172,6 +181,8 @@ export function openDatabase(
 
     return {
       db,
+      checkHealth: () =>
+        exclusive(native('check health', () => db.get('SELECT 1')).pipe(Effect.asVoid)),
       getFlights: () =>
         exclusive(
           native('read flights', () =>
@@ -264,25 +275,28 @@ export function openDatabase(
             yield* native('delete airports', () =>
               db.delete(schema.airports).where(eq(schema.airports.simulator, simulator))
             );
-            const retained = previousAirports.filter(
-              airport =>
-                incompleteAirportFolders.includes(airport.folderName) &&
-                unchangedFolders.has(airport.folderName)
-            );
-            for (const airport of retained) {
-              yield* native('insert airport', () =>
-                db.insert(schema.airports).values(airport)
-              );
+            const incomplete = new Set(incompleteAirportFolders);
+            const previousByFolder = new Map<string, Map<string, StoredAirport>>();
+            for (const airport of previousAirports) {
+              if (!unchangedFolders.has(airport.folderName)) {
+                continue;
+              }
+              if (incomplete.has(airport.folderName)) {
+                yield* native('insert airport', () =>
+                  db.insert(schema.airports).values(airport)
+                );
+                continue;
+              }
+              const folder =
+                previousByFolder.get(airport.folderName) ??
+                new Map<string, StoredAirport>();
+              folder.set(airport.sourceKey, airport);
+              previousByFolder.set(airport.folderName, folder);
             }
             for (const airport of airports) {
-              const previous = previousAirports.find(
-                row =>
-                  unchangedFolders.has(airport.folderName) &&
-                  row.folderName === airport.folderName &&
-                  ((row.sourceKey === airport.sourceKey &&
-                    (row.icaoCode === airport.icaoCode || airport.icaoCode === null)) ||
-                    (row.sourceKey === '#package-name-airport' &&
-                      row.icaoCode === airport.icaoCode))
+              const previous = previousAirport(
+                airport,
+                previousByFolder.get(airport.folderName)
               );
               yield* native('insert airport', () =>
                 db
@@ -347,6 +361,7 @@ export function openDatabase(
 
 export interface AddonDatabase {
   readonly db: ReturnType<typeof createDatabase>;
+  checkHealth(): Effect.Effect<void, DatabaseError>;
   getFlights(): Effect.Effect<Flight[], DatabaseError>;
   addFlight(draft: FlightDraft): Effect.Effect<Flight, DatabaseError>;
   setFlightStatus(id: number, status: FlightStatus): Effect.Effect<Flight, DatabaseError>;

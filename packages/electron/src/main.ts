@@ -116,7 +116,7 @@ const application = Effect.scoped(
       assertTrustedSender(event);
       return run(
         database
-          .getLibrary()
+          .checkHealth()
           .pipe(
             Effect.as({status: 'ready', database: 'connected'} satisfies RuntimeHealth)
           )

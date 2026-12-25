@@ -50,7 +50,7 @@ const iataPattern = /^[A-Z]{3}$/;
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('OpenAIP returned invalid airport data. No airports were updated.');
+    return invalidData();
   }
   return value as Record<string, unknown>;
 }
@@ -328,7 +328,7 @@ const lookupAirport = Effect.fn(function* (
 function lookupFor(airport: Airport): AirportCode | null {
   const icao = airport.icaoCode?.trim().toUpperCase() ?? '';
   const iata = airport.iataCode?.trim().toUpperCase() ?? '';
-  if (icao && icaoPattern.test(icao)) {
+  if (icaoPattern.test(icao)) {
     return {field: 'icaoCode', code: icao};
   }
   if (!icao && iataPattern.test(iata)) {

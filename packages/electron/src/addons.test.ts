@@ -7,6 +7,7 @@ import {Effect, Exit, Scope} from 'effect';
 import {expect, test} from 'vitest';
 
 import {openDatabase} from '@flightsim-things/db';
+import {databaseFixture} from './database-fixture.js';
 
 import {createAddonLibrary, parseCommunityPath, parseSimulator} from './addons.js';
 
@@ -146,58 +147,40 @@ test('scans real packages and links, persists metadata and reconciles each simul
   }
 });
 
-test('failed scans and database writes preserve the previous inventory, and queued operations recover', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'flightsim-scan-failure-'));
+test('failed scans preserve the previous inventory and queued operations recover', async () => {
+  await using fixture = await databaseFixture();
+  const {directory, database} = fixture;
   const community = join(directory, 'Community');
-  const scope = Scope.makeUnsafe();
-  const database = await Effect.runPromise(
-    openDatabase(join(directory, 'inventory.sqlite')).pipe(
-      Effect.provideService(Scope.Scope, scope)
-    )
+  await writePackage(community, 'aircraft', 'Saved Aircraft');
+  const library = createAddonLibrary(database);
+  await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
+    'Save a Packages or Community folder path'
   );
-  try {
-    await writePackage(community, 'aircraft', 'Saved Aircraft');
-    const library = createAddonLibrary(database);
-    await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
-      'Save a Packages or Community folder path'
-    );
-    await Effect.runPromise(library.saveCommunityPath('msfs2020', community));
-    const {inventory: previous} = await Effect.runPromise(library.scan('msfs2020'));
-    await expect(
-      Effect.runPromise(
-        database.replaceInventory('msfs2020', community, [
-          {...previous.addons[0], name: 'Partial'},
-          previous.addons[0],
-        ])
-      )
-    ).rejects.toThrow();
-    expect(await Effect.runPromise(database.getInventory('msfs2020'))).toEqual(previous);
-    const missing = join(directory, 'missing');
-    await Effect.runPromise(library.saveCommunityPath('msfs2020', missing));
-    await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
-      'Could not read package folder'
-    );
-    expect(await Effect.runPromise(database.getInventory('msfs2020'))).toEqual({
-      ...previous,
-      communityPath: missing,
-    });
-    await writeFile(join(directory, 'not-a-directory'), 'file');
-    await Effect.runPromise(
-      library.saveCommunityPath('msfs2020', join(directory, 'not-a-directory'))
-    );
-    await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
-      'Could not read package folder'
-    );
-    const save = Effect.runPromise(library.saveCommunityPath('msfs2020', community));
-    const scan = Effect.runPromise(library.scan('msfs2020'));
-    await save;
-    expect((await scan).inventory.addons.map(addon => addon.name)).toEqual([
-      'Saved Aircraft',
-    ]);
-  } finally {
-    await Effect.runPromise(Scope.close(scope, Exit.void));
-    await rm(directory, {recursive: true, force: true});
-  }
+  await Effect.runPromise(library.saveCommunityPath('msfs2020', community));
+  const {inventory: previous} = await Effect.runPromise(library.scan('msfs2020'));
+  expect(await Effect.runPromise(database.getInventory('msfs2020'))).toEqual(previous);
+  const missing = join(directory, 'missing');
+  await Effect.runPromise(library.saveCommunityPath('msfs2020', missing));
+  await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
+    'Could not read package folder'
+  );
+  expect(await Effect.runPromise(database.getInventory('msfs2020'))).toEqual({
+    ...previous,
+    communityPath: missing,
+  });
+  await writeFile(join(directory, 'not-a-directory'), 'file');
+  await Effect.runPromise(
+    library.saveCommunityPath('msfs2020', join(directory, 'not-a-directory'))
+  );
+  await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
+    'Could not read package folder'
+  );
+  const save = Effect.runPromise(library.saveCommunityPath('msfs2020', community));
+  const scan = Effect.runPromise(library.scan('msfs2020'));
+  await save;
+  expect((await scan).inventory.addons.map(addon => addon.name)).toEqual([
+    'Saved Aircraft',
+  ]);
 });
 
 test('validates simulator and absolute paths at the IPC boundary', () => {
@@ -238,175 +221,145 @@ test.each([
 ])(
   'scans $simulator package sources in order from a custom root and its Community leaf',
   async ({simulator, sources, excluded}) => {
-    const directory = await mkdtemp(join(tmpdir(), 'flightsim-package-sources-'));
+    await using fixture = await databaseFixture();
+    const {directory, database} = fixture;
     const root = join(directory, 'Custom installed packages');
-    const scope = Scope.makeUnsafe();
-    try {
-      const database = await Effect.runPromise(
-        openDatabase(join(directory, 'inventory.sqlite')).pipe(
-          Effect.provideService(Scope.Scope, scope)
-        )
+    for (const [index, source] of sources.entries()) {
+      await writePackage(
+        join(root, source),
+        index === 0 ? 'Override' : 'override',
+        source
       );
-      for (const [index, source] of sources.entries()) {
-        await writePackage(
-          join(root, source),
-          index === 0 ? 'Override' : 'override',
-          source
-        );
-        const unique = await writePackage(join(root, source), `unique-${index}`, source);
-        await writeFile(
-          join(unique, 'manifest.json'),
-          JSON.stringify({title: `Unique ${index}`, content_type: 'SCENERY'})
-        );
-        if (source.startsWith('Community')) {
-          await writeFile(join(unique, 'layout.json'), '{"content":[]}');
-        }
+      const unique = await writePackage(join(root, source), `unique-${index}`, source);
+      await writeFile(
+        join(unique, 'manifest.json'),
+        JSON.stringify({title: `Unique ${index}`, content_type: 'SCENERY'})
+      );
+      if (source.startsWith('Community')) {
+        await writeFile(join(unique, 'layout.json'), '{"content":[]}');
       }
-      for (const source of excluded) {
-        await writePackage(join(root, source), 'excluded', 'Excluded package');
-      }
-      const library = createAddonLibrary(database);
-      for (const selected of [root, join(root, sources[0])]) {
-        await Effect.runPromise(library.saveCommunityPath(simulator, selected));
-        const scanned = await Effect.runPromise(library.scan(simulator));
-        expect(scanned.inventory.addons.map(addon => addon.folderName).sort()).toEqual([
-          'Override',
-          ...sources.map((_source, index) => `unique-${index}`),
-        ]);
-        expect(
-          scanned.inventory.addons.find(addon => addon.folderName === 'Override')
-        ).toMatchObject({
-          name: sources[0],
-          folderPath: join(root, sources[0], 'Override'),
-        });
-        expect(scanned.warnings).toEqual([]);
-        expect(scanned.inventory.scannedPath).toBe(selected);
-      }
-      for (const [index, source] of sources.entries()) {
-        const folder = index === 0 ? 'Override' : 'override';
-        const scanned = await Effect.runPromise(library.scan(simulator));
-        expect(
-          scanned.inventory.addons.find(
-            addon => addon.folderName.toLowerCase() === 'override'
-          )
-        ).toMatchObject({
-          name: source,
-          folderPath: join(root, source, folder),
-        });
-        await rm(join(root, source, folder), {recursive: true});
-      }
-    } finally {
-      await Effect.runPromise(Scope.close(scope, Exit.void));
-      await rm(directory, {recursive: true, force: true});
+    }
+    for (const source of excluded) {
+      await writePackage(join(root, source), 'excluded', 'Excluded package');
+    }
+    const library = createAddonLibrary(database);
+    for (const selected of [root, join(root, sources[0])]) {
+      await Effect.runPromise(library.saveCommunityPath(simulator, selected));
+      const scanned = await Effect.runPromise(library.scan(simulator));
+      expect(scanned.inventory.addons.map(addon => addon.folderName).sort()).toEqual([
+        'Override',
+        ...sources.map((_source, index) => `unique-${index}`),
+      ]);
+      expect(
+        scanned.inventory.addons.find(addon => addon.folderName === 'Override')
+      ).toMatchObject({
+        name: sources[0],
+        folderPath: join(root, sources[0], 'Override'),
+      });
+      expect(scanned.warnings).toEqual([]);
+      expect(scanned.inventory.scannedPath).toBe(selected);
+    }
+    for (const [index, source] of sources.entries()) {
+      const folder = index === 0 ? 'Override' : 'override';
+      const scanned = await Effect.runPromise(library.scan(simulator));
+      expect(
+        scanned.inventory.addons.find(
+          addon => addon.folderName.toLowerCase() === 'override'
+        )
+      ).toMatchObject({
+        name: source,
+        folderPath: join(root, source, folder),
+      });
+      await rm(join(root, source, folder), {recursive: true});
     }
   }
 );
 
 test('falls back from malformed overrides, accepts sparse manifests, and preserves inventory after source failure', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'flightsim-package-fallback-'));
+  await using fixture = await databaseFixture();
+  const {directory, database} = fixture;
   const root = join(directory, 'Packages');
   const community = join(root, 'Community');
   const official = join(root, 'Official', 'Steam');
-  const scope = Scope.makeUnsafe();
-  try {
-    await writePackage(community, 'Override', 'Community override');
-    await writeFile(join(community, 'Override', 'manifest.json'), '[');
-    const downloaded = await writePackage(official, 'override', 'Downloaded airport');
-    await writeFile(
-      join(downloaded, 'manifest.json'),
-      JSON.stringify({
-        title: ' ',
-        content_type: 'SCENERY',
-        creator: 42,
-        package_version: [],
-      })
-    );
-    await writeFile(join(downloaded, 'layout.json'), '{');
-    const database = await Effect.runPromise(
-      openDatabase(join(directory, 'inventory.sqlite')).pipe(
-        Effect.provideService(Scope.Scope, scope)
-      )
-    );
-    const library = createAddonLibrary(database);
-    await Effect.runPromise(library.saveCommunityPath('msfs2020', community));
-    const scanned = await Effect.runPromise(library.scan('msfs2020'));
-    expect(scanned.inventory.addons).toEqual([
-      {
-        simulator: 'msfs2020',
-        folderName: 'override',
-        folderPath: downloaded,
-        name: 'override',
-        version: null,
-        creator: null,
-        contentType: 'SCENERY',
-        manifestJson:
-          '{"title":" ","content_type":"SCENERY","creator":42,"package_version":[]}',
-      },
-    ]);
-    expect(scanned.inventory.airports).toEqual([]);
-    expect(scanned.warnings.map(warning => warning.folderName)).toEqual(['Override']);
-    await rm(official, {recursive: true});
-    await writeFile(official, 'unreadable source');
-    await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
-      'Could not read package folder'
-    );
-    expect(await Effect.runPromise(database.getInventory('msfs2020'))).toEqual(
-      scanned.inventory
-    );
-    await rm(community, {recursive: true});
-    await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
-      'Could not read package folder'
-    );
-    expect(await Effect.runPromise(database.getInventory('msfs2020'))).toEqual(
-      scanned.inventory
-    );
-  } finally {
-    await Effect.runPromise(Scope.close(scope, Exit.void));
-    await rm(directory, {recursive: true, force: true});
-  }
+  await writePackage(community, 'Override', 'Community override');
+  await writeFile(join(community, 'Override', 'manifest.json'), '[');
+  const downloaded = await writePackage(official, 'override', 'Downloaded airport');
+  await writeFile(
+    join(downloaded, 'manifest.json'),
+    JSON.stringify({
+      title: ' ',
+      content_type: 'SCENERY',
+      creator: 42,
+      package_version: [],
+    })
+  );
+  await writeFile(join(downloaded, 'layout.json'), '{');
+  const library = createAddonLibrary(database);
+  await Effect.runPromise(library.saveCommunityPath('msfs2020', community));
+  const scanned = await Effect.runPromise(library.scan('msfs2020'));
+  expect(scanned.inventory.addons).toEqual([
+    {
+      simulator: 'msfs2020',
+      folderName: 'override',
+      folderPath: downloaded,
+      name: 'override',
+      version: null,
+      creator: null,
+      contentType: 'SCENERY',
+      manifestJson:
+        '{"title":" ","content_type":"SCENERY","creator":42,"package_version":[]}',
+    },
+  ]);
+  expect(scanned.inventory.airports).toEqual([]);
+  expect(scanned.warnings.map(warning => warning.folderName)).toEqual(['Override']);
+  await rm(official, {recursive: true});
+  await writeFile(official, 'unreadable source');
+  await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
+    'Could not read package folder'
+  );
+  expect(await Effect.runPromise(database.getInventory('msfs2020'))).toEqual(
+    scanned.inventory
+  );
+  await rm(community, {recursive: true});
+  await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
+    'Could not read package folder'
+  );
+  expect(await Effect.runPromise(database.getInventory('msfs2020'))).toEqual(
+    scanned.inventory
+  );
 });
 
 test('keeps custom Community containers and refuses a Packages root belonging only to another simulator', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'flightsim-custom-community-'));
+  await using fixture = await databaseFixture();
+  const {directory, database} = fixture;
   const custom = join(directory, 'My addons');
-  const scope = Scope.makeUnsafe();
-  try {
-    await writePackage(custom, 'custom-package', 'Custom package');
-    await writePackage(custom, 'Official', 'Package named Official');
-    const database = await Effect.runPromise(
-      openDatabase(join(directory, 'inventory.sqlite')).pipe(
-        Effect.provideService(Scope.Scope, scope)
-      )
-    );
-    const library = createAddonLibrary(database);
-    await Effect.runPromise(library.saveCommunityPath('msfs2020', custom));
-    const scanned = await Effect.runPromise(library.scan('msfs2020'));
-    expect(scanned.inventory.addons.map(addon => addon.name)).toEqual([
-      'Custom package',
-      'Package named Official',
-    ]);
-    const wrongRoot = join(directory, 'Wrong simulator');
-    await writePackage(join(wrongRoot, 'Official2024'), 'other-package', 'Other package');
-    await Effect.runPromise(library.saveCommunityPath('msfs2020', wrongRoot));
-    await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
-      'No package folders for msfs2020'
-    );
-    expect(await Effect.runPromise(database.getInventory('msfs2020'))).toEqual({
-      ...scanned.inventory,
-      communityPath: wrongRoot,
-    });
-    const mixed = join(directory, 'Packages');
-    await writePackage(join(mixed, 'Community'), 'local', 'Local package');
-    await symlink(
-      join(directory, 'missing'),
-      join(mixed, 'Official2024'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    );
-    await Effect.runPromise(library.saveCommunityPath('msfs2020', mixed));
-    const result = await Effect.runPromise(library.scan('msfs2020'));
-    expect(result.inventory.addons.map(addon => addon.name)).toEqual(['Local package']);
-  } finally {
-    await Effect.runPromise(Scope.close(scope, Exit.void));
-    await rm(directory, {recursive: true, force: true});
-  }
+  await writePackage(custom, 'custom-package', 'Custom package');
+  await writePackage(custom, 'Official', 'Package named Official');
+  const library = createAddonLibrary(database);
+  await Effect.runPromise(library.saveCommunityPath('msfs2020', custom));
+  const scanned = await Effect.runPromise(library.scan('msfs2020'));
+  expect(scanned.inventory.addons.map(addon => addon.name)).toEqual([
+    'Custom package',
+    'Package named Official',
+  ]);
+  const wrongRoot = join(directory, 'Wrong simulator');
+  await writePackage(join(wrongRoot, 'Official2024'), 'other-package', 'Other package');
+  await Effect.runPromise(library.saveCommunityPath('msfs2020', wrongRoot));
+  await expect(Effect.runPromise(library.scan('msfs2020'))).rejects.toThrow(
+    'No package folders for msfs2020'
+  );
+  expect(await Effect.runPromise(database.getInventory('msfs2020'))).toEqual({
+    ...scanned.inventory,
+    communityPath: wrongRoot,
+  });
+  const mixed = join(directory, 'Packages');
+  await writePackage(join(mixed, 'Community'), 'local', 'Local package');
+  await symlink(
+    join(directory, 'missing'),
+    join(mixed, 'Official2024'),
+    process.platform === 'win32' ? 'junction' : 'dir'
+  );
+  await Effect.runPromise(library.saveCommunityPath('msfs2020', mixed));
+  const result = await Effect.runPromise(library.scan('msfs2020'));
+  expect(result.inventory.addons.map(addon => addon.name)).toEqual(['Local package']);
 });

@@ -214,7 +214,6 @@ test('path forms validate on submit and keep simulator drafts and pending action
     Object.assign(window, {
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
-        getFlights: async () => [],
         getAddonLibrary: async () => library,
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({
@@ -541,7 +540,6 @@ test('unavailable secure storage blocks saving while keeping session input', asy
       getSaveCalls: () => saves,
       desktop: {
         getRuntimeHealth: async () => ({status: 'ready', database: 'connected'}),
-        getFlights: async () => [],
         getAddonLibrary: async () => library,
         getOpenAiKeyStatus: async () => ({saved: false, available: true}),
         getOpenAiPreferences: async () => ({

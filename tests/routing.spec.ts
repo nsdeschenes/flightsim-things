@@ -10,24 +10,19 @@ for (const route of [
     page,
   }) => {
     await page.goto(`http://127.0.0.1:5173/#${route.path}`);
-    await expect(
-      page.getByRole('heading', {name: route.heading, exact: true})
-    ).toBeVisible();
+    const heading = page.getByRole('heading', {name: route.heading, exact: true});
+    await expect(heading).toBeVisible();
     await expect(page.getByRole('link', {name: route.link, exact: true})).toHaveAttribute(
       'aria-current',
       'page'
     );
     await page.reload();
-    await expect(
-      page.getByRole('heading', {name: route.heading, exact: true})
-    ).toBeVisible();
+    await expect(heading).toBeVisible();
     const next = route.path === '/settings' ? 'Library' : 'Settings';
     await page.getByRole('link', {name: next, exact: true}).click();
     await expect(page.getByRole('heading', {name: next, exact: true})).toBeVisible();
     await page.goBack();
-    await expect(
-      page.getByRole('heading', {name: route.heading, exact: true})
-    ).toBeVisible();
+    await expect(heading).toBeVisible();
     await page.goForward();
     await expect(page.getByRole('link', {name: next, exact: true})).toHaveAttribute(
       'aria-current',

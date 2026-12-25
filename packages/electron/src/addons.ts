@@ -27,12 +27,7 @@ export function parseSimulator(value: unknown): SimulatorId {
 }
 
 export function parseCommunityPath(value: unknown): string {
-  if (
-    typeof value !== 'string' ||
-    !value.trim() ||
-    value.includes('\0') ||
-    !isAbsolute(value)
-  ) {
+  if (typeof value !== 'string' || value.includes('\0') || !isAbsolute(value)) {
     throw new Error('Enter an absolute Packages or Community folder path.');
   }
   return value;
@@ -264,10 +259,7 @@ const scanPackageSources = Effect.fn(function* (
           Effect.sync(() => {
             warnings.push({
               folderName: entry.name,
-              message:
-                error instanceof Error
-                  ? error.message
-                  : 'Could not read package manifest.',
+              message: error.message,
             });
           })
         )

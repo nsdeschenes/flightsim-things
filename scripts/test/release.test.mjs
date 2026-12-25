@@ -49,7 +49,6 @@ function command(cwd, name, env = {}, expectedFailure) {
   if (expectedFailure) {
     assert.match(result.stderr, expectedFailure);
   }
-  return result;
 }
 
 test('Craft bump synchronizes every manifest and retains metadata', () =>
@@ -182,22 +181,26 @@ test('staging and publication preserve the complete native tested installer set'
       /Proof commit must match/
     );
   }));
+function invalidProofs(report, targetError) {
+  return [
+    [{status: 'failed'}, /Require a passed package proof/],
+    [{commit: 'b'.repeat(40)}, /Proof commit must match/],
+    [{target: 'wrong-target'}, targetError],
+    [{runtime: {...report.runtime, arch: 'wrong'}}, /Proof runtime must match/],
+    [{runtime: {...report.runtime, platform: 'wrong'}}, /Proof runtime must match/],
+    [{installer: {...report.installer, sha256: 'bad'}}, /Installer bytes must match/],
+    [
+      {installer: {...report.installer, filename: 'foreign'}},
+      /Installer bytes must match/,
+    ],
+  ];
+}
+
 test('staging rejects failed, foreign or modified native proof records', () =>
   fixture(cwd => {
     const packages = packageFixture(cwd);
     for (const {proof, report} of packages) {
-      for (const [patch, reason] of [
-        [{status: 'failed'}, /Require a passed package proof/],
-        [{commit: 'b'.repeat(40)}, /Proof commit must match/],
-        [{target: 'wrong-target'}, /Proof target must match/],
-        [{runtime: {...report.runtime, arch: 'wrong'}}, /Proof runtime must match/],
-        [{runtime: {...report.runtime, platform: 'wrong'}}, /Proof runtime must match/],
-        [{installer: {...report.installer, sha256: 'bad'}}, /Installer bytes must match/],
-        [
-          {installer: {...report.installer, filename: 'foreign'}},
-          /Installer bytes must match/,
-        ],
-      ]) {
+      for (const [patch, reason] of invalidProofs(report, /Proof target must match/)) {
         writeFileSync(proof, JSON.stringify({...report, ...patch}));
         command(cwd, 'stage-release.mjs', {GITHUB_SHA: commit}, reason);
       }
@@ -217,18 +220,10 @@ for (const [target, , , filename] of installers) {
       const manifest = join(cwd, 'release/assets/package-proofs.json');
       const fail = reason =>
         command(cwd, 'verify-release-assets.mjs', {RELEASE_SHA: commit}, reason);
-      for (const [patch, reason] of [
-        [{status: 'failed'}, /Require a passed package proof/],
-        [{commit: 'b'.repeat(40)}, /Proof commit must match/],
-        [{target: 'wrong-target'}, /Require exactly one native proof/],
-        [{runtime: {...report.runtime, arch: 'wrong'}}, /Proof runtime must match/],
-        [{runtime: {...report.runtime, platform: 'wrong'}}, /Proof runtime must match/],
-        [{installer: {...report.installer, sha256: 'bad'}}, /Installer bytes must match/],
-        [
-          {installer: {...report.installer, filename: 'foreign'}},
-          /Installer bytes must match/,
-        ],
-      ]) {
+      for (const [patch, reason] of invalidProofs(
+        report,
+        /Require exactly one native proof/
+      )) {
         writeFileSync(
           manifest,
           JSON.stringify(reports.with(index, {...report, ...patch}))

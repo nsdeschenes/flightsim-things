@@ -3,9 +3,7 @@ import * as stylex from '@stylexjs/stylex';
 import {spacing} from '../styles/spacing.stylex';
 import type {ComponentPropsWithRef, ReactElement} from 'react';
 
-export type ControlsProps = ComponentPropsWithRef<'div'>;
-
-export function Controls(props: ControlsProps): ReactElement {
+export function Controls(props: ComponentPropsWithRef<'div'>): ReactElement {
   return <div {...mergeProps<'div'>(stylex.props(styles.root), props)} />;
 }
 
