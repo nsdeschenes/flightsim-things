@@ -1,12 +1,16 @@
 import {Effect} from 'effect';
 
 import type {
-  Airport,
   EnrichmentProgress,
   EnrichmentSummary,
   SimulatorId,
 } from '@flightsim-things/contract';
-import type {AddonDatabase, AirportMetadata, AirportUpdate} from '@flightsim-things/db';
+import type {
+  AddonDatabase,
+  AirportMetadata,
+  AirportUpdate,
+  EnrichmentAirport,
+} from '@flightsim-things/db';
 
 import {parseApiKey} from './api-key.js';
 import {OpenAipError, validate} from './errors.js';
@@ -325,7 +329,7 @@ const lookupAirport = Effect.fn(function* (
   }
 });
 
-function lookupFor(airport: Airport): AirportCode | null {
+function lookupFor(airport: EnrichmentAirport): AirportCode | null {
   const icao = airport.icaoCode?.trim().toUpperCase() ?? '';
   const iata = airport.iataCode?.trim().toUpperCase() ?? '';
   if (icaoPattern.test(icao)) {
@@ -345,8 +349,8 @@ export const enrichInstalledAirports = Effect.fn(function* (
   onProgress?: (progress: EnrichmentProgress) => void
 ) {
   const apiKey = yield* validate(() => parseApiKey('OpenAIP', key));
-  const inventory = yield* database.getInventory(simulator);
-  if (!inventory.airports.length) {
+  const airports = yield* database.getAirportsForEnrichment(simulator);
+  if (!airports.length) {
     return yield* Effect.fail(
       new OpenAipError({
         message:
@@ -355,14 +359,14 @@ export const enrichInstalledAirports = Effect.fn(function* (
     );
   }
   const summary: EnrichmentSummary = {
-    airports: inventory.airports.length,
+    airports: airports.length,
     enriched: 0,
     unmatched: 0,
     ambiguous: 0,
     skipped: 0,
   };
-  const groups = new Map<string, {lookup: AirportCode; airports: Airport[]}>();
-  for (const airport of inventory.airports) {
+  const groups = new Map<string, {lookup: AirportCode; airports: EnrichmentAirport[]}>();
+  for (const airport of airports) {
     const lookup = lookupFor(airport);
     if (!lookup) {
       summary.skipped += 1;
