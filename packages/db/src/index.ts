@@ -9,6 +9,7 @@ import type {Scope} from 'effect';
 
 import {simulators} from '@flightsim-things/contract';
 import type {
+  Addon,
   Airport,
   Flight,
   FlightDraft,
@@ -72,6 +73,18 @@ function native<A>(operation: string, work: () => PromiseLike<A>) {
 
 function createDatabase(client: Awaited<ReturnType<typeof connect>>) {
   return drizzle({client, relations: defineRelations(schema)});
+}
+
+// SQLite's BINARY collation compares UTF-8 bytes. JS string order agrees for BMP text.
+function compareText(left: string, right: string) {
+  if (left === right) {
+    return 0;
+  }
+  const supplementary = /[\u{10000}-\u{10ffff}]/u;
+  if (supplementary.test(left) || supplementary.test(right)) {
+    return Buffer.compare(Buffer.from(left), Buffer.from(right));
+  }
+  return left < right ? -1 : 1;
 }
 
 function airportIdentity(airport: EnrichmentAirport) {
@@ -148,38 +161,79 @@ export function openDatabase(
       );
     }
 
-    function getInventory(
-      simulator: SimulatorId
-    ): Effect.Effect<SimulatorInventory, DatabaseError> {
+    function readInventoryRows(simulator?: SimulatorId) {
       return Effect.gen(function* () {
-        const [settings] = yield* native('read settings', () =>
+        const settings = yield* native('read settings', () =>
           db
             .select()
             .from(schema.simulatorSettings)
-            .where(eq(schema.simulatorSettings.simulator, simulator))
+            .where(simulator && eq(schema.simulatorSettings.simulator, simulator))
         );
-        const addons = yield* native('read addons', () =>
-          db
+        const addons = yield* native('read addons', () => {
+          const query = db
             .select(Struct.omit(getColumns(schema.addons), ['manifestJson']))
             .from(schema.addons)
-            .where(eq(schema.addons.simulator, simulator))
-            .orderBy(schema.addons.name, schema.addons.folderName)
-        );
+            .where(simulator && eq(schema.addons.simulator, simulator));
+          return simulator
+            ? query.orderBy(schema.addons.name, schema.addons.folderName)
+            : query;
+        });
         const airports = yield* native('read airports', () =>
           db
             .select(airportColumns)
             .from(schema.airports)
-            .where(eq(schema.airports.simulator, simulator))
-            .orderBy(schema.airports.folderName, schema.airports.sourceKey)
+            .where(simulator && eq(schema.airports.simulator, simulator))
+            .orderBy(
+              schema.airports.simulator,
+              schema.airports.folderName,
+              schema.airports.sourceKey
+            )
         );
-        return {
-          simulator,
-          communityPath: settings?.communityPath ?? null,
-          scannedPath: settings?.scannedPath ?? null,
-          scannedAt: settings?.scannedAt ?? null,
-          addons,
-          airports,
-        };
+        return {settings, addons, airports};
+      });
+    }
+
+    function inventory(
+      simulator: SimulatorId,
+      settings: typeof schema.simulatorSettings.$inferSelect | undefined,
+      addons: Addon[],
+      airports: Airport[]
+    ): SimulatorInventory {
+      return {
+        simulator,
+        communityPath: settings?.communityPath ?? null,
+        scannedPath: settings?.scannedPath ?? null,
+        scannedAt: settings?.scannedAt ?? null,
+        addons,
+        airports,
+      };
+    }
+
+    function getInventory(simulator: SimulatorId) {
+      return Effect.map(readInventoryRows(simulator), ({settings, addons, airports}) =>
+        inventory(simulator, settings[0], addons, airports)
+      );
+    }
+
+    function getLibrary() {
+      return Effect.map(readInventoryRows(), ({settings, addons, airports}) => {
+        const addonsBySimulator = Map.groupBy(addons, addon => addon.simulator);
+        // Sort per simulator to avoid a global sort for large libraries.
+        for (const group of addonsBySimulator.values()) {
+          group.sort(
+            (a, b) =>
+              compareText(a.name, b.name) || compareText(a.folderName, b.folderName)
+          );
+        }
+        const airportsBySimulator = Map.groupBy(airports, airport => airport.simulator);
+        return simulators.map(simulator =>
+          inventory(
+            simulator,
+            settings.find(row => row.simulator === simulator),
+            addonsBySimulator.get(simulator) ?? [],
+            airportsBySimulator.get(simulator) ?? []
+          )
+        );
       });
     }
 
@@ -246,7 +300,7 @@ export function openDatabase(
               .orderBy(schema.airports.folderName, schema.airports.sourceKey)
           )
         ),
-      getLibrary: () => exclusive(Effect.forEach(simulators, getInventory)),
+      getLibrary: () => exclusive(getLibrary()),
       saveCommunityPath: (simulator, communityPath) =>
         writeInventory(
           simulator,
