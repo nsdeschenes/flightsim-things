@@ -44,7 +44,9 @@ export type FlightStatus = Flight['status'];
 
 const addonSchema = createSelectSchema(addons, {
   simulator: simulatorIdSchema,
-}).mapFields(Struct.map(Schema.mutableKey));
+})
+  .mapFields(Struct.omit(['manifestJson']))
+  .mapFields(Struct.map(Schema.mutableKey));
 export type Addon = typeof addonSchema.Type;
 
 const airportSchema = createSelectSchema(airports, {
