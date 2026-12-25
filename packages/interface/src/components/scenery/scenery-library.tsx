@@ -187,6 +187,10 @@ function matchesLocation(record: Installation, location: string) {
 }
 
 function matchesSearch(record: Installation, search: string) {
+  return !search || installationSearchText(record).includes(search);
+}
+
+function installationSearchText(record: Installation) {
   const codes =
     record.kind === 'airport' ? [record.airport.icaoCode, record.airport.iataCode] : [];
   return [
@@ -197,8 +201,7 @@ function matchesSearch(record: Installation, search: string) {
     ...codes,
   ]
     .join(' ')
-    .toLocaleLowerCase()
-    .includes(search);
+    .toLocaleLowerCase();
 }
 
 function countLabel(count: number, noun: 'installation' | 'map location') {
