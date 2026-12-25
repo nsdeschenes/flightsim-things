@@ -1,3 +1,4 @@
+import {formProps} from '../../form-props';
 import {normalizeAirportCode} from '@flightsim-things/contract/flights';
 import type {Airport, SimulatorId} from '@flightsim-things/contract';
 import {feedbackStyles} from '../../styles/feedback';
@@ -29,7 +30,7 @@ import {
   TableCell,
 } from '../table';
 import {installations, locationGroups, type Installation} from './model';
-import {simulatorLabel} from '../../library';
+import {simulatorLabel, simulatorOptions} from '../../library';
 import {SceneryMap} from './scenery-map';
 
 const locationItems = {
@@ -45,18 +46,7 @@ export function SceneryLibrary({airport}: {airport?: string}) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const form = useForm({defaultValues: {search: '', simulator: 'all', location: 'all'}});
   const simulator = useStore(form.store, state => state.values.simulator);
-  const simulatorItems = useMemo(
-    () => ({
-      all: 'All simulators',
-      ...Object.fromEntries(
-        (query.data ?? []).map(inventory => [
-          inventory.simulator,
-          simulatorLabel(inventory.simulator),
-        ])
-      ),
-    }),
-    [query.data]
-  );
+  const simulatorItems = useMemo(() => simulatorOptions(query.data ?? []), [query.data]);
   const activeSimulator = simulator in simulatorItems ? simulator : 'all';
   const selectFilters = [
     {name: 'simulator', label: 'Simulator', items: simulatorItems},
@@ -76,13 +66,7 @@ export function SceneryLibrary({airport}: {airport?: string}) {
         failed={query.isError}
         retry={() => void query.refetch()}
       />
-      <form
-        noValidate
-        onSubmit={event => {
-          event.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
+      <form {...formProps(form)}>
         <Controls>
           <form.Field name="search">
             {field => (

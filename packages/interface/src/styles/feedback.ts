@@ -5,6 +5,12 @@ import {typography} from './typography.stylex';
 import {radii} from './radii.stylex';
 
 export const feedbackStyles = stylex.create({
+  link: {
+    color: colors.primary,
+    fontWeight: typography.medium,
+    display: 'block',
+    marginTop: spacing.md,
+  },
   hiddenLabel: {
     position: 'absolute',
     width: 1,

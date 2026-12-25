@@ -9,6 +9,15 @@ import type {
 export const simulatorLabel = (simulator: SimulatorId) =>
   simulator === 'msfs2020' ? 'MSFS 2020' : 'MSFS 2024';
 
+export function simulatorOptions(inventories: {simulator: SimulatorId}[]) {
+  return {
+    all: 'All simulators',
+    ...Object.fromEntries(
+      inventories.map(({simulator}) => [simulator, simulatorLabel(simulator)])
+    ),
+  };
+}
+
 export const enrichmentControlId = (simulator: SimulatorId) =>
   `enrich-airports-${simulator}`;
 

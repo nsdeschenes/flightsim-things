@@ -86,7 +86,6 @@ const selectStyles = stylex.create({
     backgroundColor: colors.surface,
     color: colors.text,
     borderWidth: 1,
-    borderStyle: 'solid',
     borderColor: colors.controlBorder,
     borderRadius: radii.control,
     padding: spacing.xs,

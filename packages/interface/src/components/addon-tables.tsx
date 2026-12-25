@@ -20,6 +20,7 @@ import {colors} from '../styles/colors.stylex';
 import {controlStyles} from '../styles/control-styles';
 import {radii} from '../styles/radii.stylex';
 import {spacing} from '../styles/spacing.stylex';
+import {feedbackStyles} from '../styles/feedback';
 import {typography} from '../styles/typography.stylex';
 import {Table, TableRow, TableHeaderCell, TableCell} from './table';
 
@@ -159,7 +160,7 @@ function AddonDetails({row, label}: {row: LibraryRow; label: string}) {
                 key={code}
                 to="/scenery"
                 search={{airport: code}}
-                {...stylex.props(styles.link)}
+                {...stylex.props(feedbackStyles.link)}
               >
                 View {code} in Scenery
               </Link>
@@ -171,12 +172,6 @@ function AddonDetails({row, label}: {row: LibraryRow; label: string}) {
 }
 
 const styles = stylex.create({
-  link: {
-    color: colors.primary,
-    fontWeight: typography.medium,
-    display: 'block',
-    marginTop: spacing.md,
-  },
   title: {
     fontSize: 22,
     letterSpacing: '-0.035em',

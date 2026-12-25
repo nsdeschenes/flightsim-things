@@ -1,3 +1,4 @@
+import {formProps} from '../form-props';
 import type {ApiKeyProvider, ApiKeyStatus} from '@flightsim-things/contract';
 import * as stylex from '@stylexjs/stylex';
 import {feedbackStyles} from '../styles/feedback';
@@ -80,13 +81,7 @@ function KeySettings({provider}: {provider: ApiKeyProvider}) {
     <Section aria-label={`${provider} settings`}>
       <Heading>{provider}</Heading>
       <KeyStatus provider={provider} status={status} />
-      <form
-        noValidate
-        onSubmit={event => {
-          event.preventDefault();
-          void keyForm.handleSubmit();
-        }}
-      >
+      <form {...formProps(keyForm)}>
         <keyForm.Field
           name="apiKey"
           validators={{

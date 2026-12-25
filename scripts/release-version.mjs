@@ -15,9 +15,12 @@ export function manifests() {
     data: JSON.parse(readFileSync(path, 'utf8')),
   }));
 }
-export function checkVersions(expected = manifests()[0].data.version) {
-  validateVersion(expected);
-  for (const {path, data} of manifests()) {
+export function checkVersions(version) {
+  const files = manifests();
+  const expected = validateVersion(
+    version === undefined ? files[0].data.version : version
+  );
+  for (const {path, data} of files) {
     assert.equal(data.version, expected, `${path} must use ${expected}`);
   }
   return expected;

@@ -62,10 +62,6 @@ test.beforeEach(async ({page}) => {
           reasoningEffort: 'low',
         }),
         getOpenAipKeyStatus: async () => ({saved: false, available: true}),
-        saveCommunityPath: async (_simulator: string, path: string) => ({
-          ...inventory,
-          communityPath: path,
-        }),
       },
     });
   });

@@ -1,3 +1,4 @@
+import {formProps} from '../form-props';
 import {feedbackStyles} from '../styles/feedback';
 import {Collapsible} from '@base-ui/react/collapsible';
 import {FormField} from './form-field';
@@ -29,13 +30,6 @@ type ScanMutation = UseMutationResult<
   Error,
   ScanAction
 >;
-
-function scanActivity(mutation: ScanMutation) {
-  if (mutation.isPending) {
-    return mutation.variables;
-  }
-  return mutation.status;
-}
 
 export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) {
   const savedPath = inventory.communityPath ?? '';
@@ -70,19 +64,12 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
   const mutation = useMutation(mutationOptions);
   const busy = mutation.isPending || pendingMutations > 0;
   const {dirty, canSave, canScan} = scanPermissions(busy, path, savedPath);
-  const activity = scanActivity(mutation);
   const label = simulatorLabel(inventory.simulator);
 
   return (
     <Section aria-label={label}>
       <Heading>{label}</Heading>
-      <form
-        noValidate
-        onSubmit={event => {
-          event.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
+      <form {...formProps(form)}>
         <form.Field
           name="communityPath"
           validators={{
@@ -111,12 +98,7 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
                   disabled={busy}
                   placeholder="Enter the full folder path"
                 />
-                <ScanActions
-                  canSave={canSave}
-                  canScan={canScan}
-                  activity={activity}
-                  onScan={() => mutation.mutate('scanning')}
-                />
+                <ScanActions canSave={canSave} canScan={canScan} mutation={mutation} />
               </Controls>
             </FormField>
           )}
@@ -148,20 +130,23 @@ function scanPermissions(busy: boolean, draft: string, savedPath: string) {
 function ScanActions({
   canSave,
   canScan,
-  activity,
-  onScan,
+  mutation,
 }: {
   canSave: boolean;
   canScan: boolean;
-  activity: ReturnType<typeof scanActivity>;
-  onScan: () => void;
+  mutation: ScanMutation;
 }) {
+  const activity = mutation.isPending ? mutation.variables : undefined;
   return (
     <>
       <Button type="submit" disabled={!canSave}>
         {activity === 'saving' ? 'Saving…' : 'Save path'}
       </Button>
-      <Button type="button" onClick={onScan} disabled={!canScan}>
+      <Button
+        type="button"
+        onClick={() => mutation.mutate('scanning')}
+        disabled={!canScan}
+      >
         {activity === 'scanning' ? 'Scanning…' : 'Scan addons'}
       </Button>
     </>

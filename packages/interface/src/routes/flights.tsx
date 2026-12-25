@@ -1,3 +1,4 @@
+import {formProps} from '../form-props';
 import type {Flight, FlightDraft, FlightStatus} from '@flightsim-things/contract';
 import {
   flightFieldError,
@@ -140,14 +141,7 @@ function NewFlight({airports}: {airports: FlightAirports}) {
           });
         }}
       />
-      <form
-        noValidate
-        {...stylex.props(styles.draft)}
-        onSubmit={event => {
-          event.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
+      <form {...formProps(form)} {...stylex.props(styles.draft)}>
         <div {...stylex.props(styles.grid)}>
           {flightFields.map(name => (
             <form.Field
@@ -259,13 +253,7 @@ function SimBriefLookup({
   });
   return (
     <>
-      <form
-        noValidate
-        onSubmit={event => {
-          event.preventDefault();
-          void pilot.handleSubmit();
-        }}
-      >
+      <form {...formProps(pilot)}>
         <pilot.Field
           name="pilot"
           validators={{onDynamic: ({value}) => pilotError(value)}}
@@ -356,7 +344,7 @@ function LogEntry({flight, airports}: {flight: Flight; airports: FlightAirports}
           name={'status-' + flight.id}
           label={'Status for ' + flight.callSign}
           value={flight.status}
-          disabled={update.isPending || !window.desktop}
+          disabled={update.isPending}
           onValueChange={value => update.mutate(value)}
         />
         {update.isError && (
@@ -377,7 +365,6 @@ const styles = stylex.create({
     display: 'grid',
     gap: spacing.sm,
     borderTopWidth: 1,
-    borderTopStyle: 'solid',
     borderTopColor: colors.border,
     paddingTop: spacing.lg,
     marginTop: spacing.xs,
@@ -401,7 +388,6 @@ const styles = stylex.create({
     gap: spacing.sm,
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopStyle: 'solid',
     borderTopColor: colors.border,
     paddingTop: spacing.md,
   },

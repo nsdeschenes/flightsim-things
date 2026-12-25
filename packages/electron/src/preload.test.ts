@@ -66,6 +66,11 @@ const flight = {
   status: 'planned',
 };
 
+const enrichmentResult = {
+  inventory,
+  summary: {airports: 1, enriched: 1, unmatched: 0, ambiguous: 0, skipped: 0},
+};
+
 const calls: Array<{
   name: string;
   run: (api: DesktopApi) => Promise<unknown>;
@@ -172,10 +177,7 @@ const calls: Array<{
     name: 'enrichAirports',
     run: api => api.enrichAirports('msfs2020', 'key'),
     args: ['airports:enrich', 'msfs2020', 'key'],
-    result: {
-      inventory,
-      summary: {airports: 1, enriched: 1, unmatched: 0, ambiguous: 0, skipped: 0},
-    },
+    result: enrichmentResult,
   },
 ];
 
@@ -203,12 +205,8 @@ test('normalizes enrichment errors without a progress listener', async () => {
 test('delivers valid progress only to its request and stops on success or failure', async () => {
   const first = vi.fn();
   const second = vi.fn();
-  const result = {
-    inventory,
-    summary: {airports: 1, enriched: 1, unmatched: 0, ambiguous: 0, skipped: 0},
-  };
   transport.invoke
-    .mockResolvedValueOnce(result)
+    .mockResolvedValueOnce(enrichmentResult)
     .mockRejectedValueOnce(
       new Error("Error invoking remote method 'airports:enrich': OpenAipError: Offline")
     );
@@ -221,7 +219,7 @@ test('delivers valid progress only to its request and stops on success or failur
   send(a, 3);
   send(b, 0.5);
   send(b, 1);
-  await expect(success).resolves.toEqual(result);
+  await expect(success).resolves.toEqual(enrichmentResult);
   await expect(failure).rejects.toThrow(/^Offline$/);
   send(a, 2);
   send(b, 2);

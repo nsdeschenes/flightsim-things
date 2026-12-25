@@ -1,3 +1,4 @@
+import {formProps} from '../form-props';
 import {Field} from '@base-ui/react/field';
 import * as stylex from '@stylexjs/stylex';
 import {useForm, useStore} from '@tanstack/react-form';
@@ -11,7 +12,12 @@ import {FieldSelect} from '../components/field-select';
 import {FlightSummary} from '../components/flight-summary';
 import {FormField} from '../components/form-field';
 import {Heading} from '../components/heading';
-import {prepareInventory, simulatorLabel, type AddonType} from '../library';
+import {
+  prepareInventory,
+  simulatorLabel,
+  simulatorOptions,
+  type AddonType,
+} from '../library';
 import {desktopLoader, desktopQueries} from '../queries';
 import {colors} from '../styles/colors.stylex';
 import {feedbackStyles} from '../styles/feedback';
@@ -49,12 +55,7 @@ function filterLibrary(
   filters: {simulator: string; search: string; type: string},
   descending: boolean
 ) {
-  const simulators = {
-    all: 'All simulators',
-    ...Object.fromEntries(
-      inventories.map(({simulator}) => [simulator, simulatorLabel(simulator)])
-    ),
-  };
+  const simulators = simulatorOptions(inventories);
   const simulator = Object.hasOwn(simulators, filters.simulator)
     ? filters.simulator
     : 'all';
@@ -108,7 +109,7 @@ function LibraryNotice({
           <p>
             Save your Packages or Community folder and scan it to see your add-ons here.
           </p>
-          <Link to="/settings" {...stylex.props(styles.link)}>
+          <Link to="/settings" {...stylex.props(feedbackStyles.link)}>
             Open Settings
           </Link>
         </div>
@@ -146,11 +147,8 @@ function Library() {
 
   return (
     <form
-      noValidate
-      onSubmit={event => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
+      {...formProps(form)}
+
       {...stylex.props(styles.library)}
     >
       <div {...stylex.props(styles.header)}>
@@ -378,12 +376,6 @@ const styles = stylex.create({
     borderColor: colors.border,
     borderRadius: radii.panel,
     padding: spacing.page,
-  },
-  link: {
-    color: colors.primary,
-    fontWeight: typography.medium,
-    display: 'block',
-    marginTop: spacing.md,
   },
   group: {marginTop: spacing.lg},
   groupLabel: {

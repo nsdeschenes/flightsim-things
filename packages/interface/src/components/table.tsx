@@ -5,9 +5,7 @@ import {spacing} from '../styles/spacing.stylex';
 import {typography} from '../styles/typography.stylex';
 import type {ComponentPropsWithRef, ReactElement} from 'react';
 
-export type TableContainerProps = ComponentPropsWithRef<'div'>;
-
-export function TableContainer(props: TableContainerProps): ReactElement {
+export function TableContainer(props: ComponentPropsWithRef<'div'>): ReactElement {
   return <div {...mergeProps<'div'>(stylex.props(styles.container), props)} />;
 }
 
@@ -28,21 +26,15 @@ export function TableRow(props: ComponentPropsWithRef<'tr'>): ReactElement {
   return <tr {...mergeProps<'tr'>(stylex.props(styles.row), props)} />;
 }
 
-export type TableCaptionProps = ComponentPropsWithRef<'caption'>;
-
-export function TableCaption(props: TableCaptionProps): ReactElement {
+export function TableCaption(props: ComponentPropsWithRef<'caption'>): ReactElement {
   return <caption {...mergeProps<'caption'>(stylex.props(styles.caption), props)} />;
 }
 
-export type TableHeaderCellProps = ComponentPropsWithRef<'th'>;
-
-export function TableHeaderCell(props: TableHeaderCellProps): ReactElement {
+export function TableHeaderCell(props: ComponentPropsWithRef<'th'>): ReactElement {
   return <th {...mergeProps<'th'>(stylex.props(styles.cell, styles.header), props)} />;
 }
 
-export type TableCellProps = ComponentPropsWithRef<'td'>;
-
-export function TableCell(props: TableCellProps): ReactElement {
+export function TableCell(props: ComponentPropsWithRef<'td'>): ReactElement {
   return <td {...mergeProps<'td'>(stylex.props(styles.cell), props)} />;
 }
 
@@ -69,7 +61,6 @@ const styles = stylex.create({
   cell: {
     padding: spacing.md,
     borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
     borderBottomColor: colors.border,
     overflowWrap: 'anywhere',
   },

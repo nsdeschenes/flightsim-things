@@ -19,7 +19,6 @@ export const controlStyles = stylex.create({
     paddingBlock: spacing.sm,
     paddingInline: spacing.md,
     borderWidth: controls.borderWidth,
-    borderStyle: 'solid',
     borderColor: {
       default: colors.controlBorder,
       ':hover': colors.primary,
