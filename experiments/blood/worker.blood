@@ -1,0 +1,35 @@
+namespace dispatch
+
+fn print_line(line: str) needs { std.sys.Stdio } fails { Problem } {
+    std.sys.Stdio.write_out("$line\n") catch { _ => fail Problem { message: "Could not write output." } }
+}
+
+fn modern_sim(id: str) -> bool fails { Problem } {
+    if id == "2024" { return true }
+    if id == "2020" { return false }
+    fail Problem { message: "Choose 2020 or 2024." }
+}
+
+// Dedicated, read-only entry point. It never opens a window or profile.
+@derive(std.Json)
+struct ScanExport {
+    inventory: Inventory
+    manifests: Vec<str>
+}
+
+fn export_scan(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Problem } {
+    if args.len() != 2 { fail Problem { message: "Usage: scanner 2020|2024 ABSOLUTE_PATH" } }
+    let manifests: Vec<str> = []
+    let inventory = scan_packages(args[1], modern_sim(args[0])?, .Capture, mut manifests)?
+    let payload = ScanExport { inventory: move inventory, manifests: move manifests }
+    print_line(std.json.encode(payload))?
+    0
+}
+
+namespace dispatch.worker
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio } {
+        dispatch.export_scan(std.os.args()) catch { e => { std.sys.Stdio.eprintln(e.message); 1 } }
+    }
+}

@@ -1,0 +1,157 @@
+namespace dispatch
+
+@derive(Copy, Eq)
+enum Page { Library, Atlas, Flights, Settings }
+
+@derive(Copy, Eq)
+struct Pick { sim: u64, index: u64 }
+
+struct Row { pick: Pick, title: str, kind: str, key: str }
+
+enum Msg {
+    Go(Page), Query(str), Filter(str), Sim(u64), Select(Pick), Offset(u64)
+    Path(u64, str), Store(u64), Rescan(u64)
+    Edit(Field, str), Fill(Field, str), File(str), Import, Save, Status(i64, Stage)
+    Locate(str), Zoom(f32), Reset, Search(ui.Id), Quit
+}
+
+struct Desk {
+    points: Map<str, Geo>
+    profile: Profile
+    demo: bool
+    page: Page = .Library
+    rows: Vec<Row> = []
+    query: str = ""
+    kind: str = ""
+    sim: u64 = 2
+    offset: u64 = 0
+    pick: Option<Pick> = .None
+    paths: [str; 2] = ["", ""]
+    draft: Plan = Plan {}
+    file: str = ""
+    selected: str = ""
+    zoom: f32 = 1.0
+    notice: str = ""
+    error: bool = false
+}
+
+fn index_library(mut s: Desk) {
+    s.rows.clear()
+    s.offset = 0
+    s.pick = .None
+    for sim in 0..2u64 {
+        for index in 0..s.profile.library[sim].addons.len() {
+            let a = s.profile.library[sim].addons[index]
+            s.rows.push(Row { pick: Pick { sim, index }, title: a.title.clone(), kind: category(a), key: search_key(a) })
+        }
+    }
+    s.rows.sort_by { a, b => std.text.cmp(a.title, b.title) }
+    if !s.selected.is_empty() && !installed(s, s.selected) { s.selected = ""; s.zoom = 1.0 }
+}
+
+fn active(s: Desk, sim: u64) -> bool {
+    !s.profile.paths[sim].is_empty() && s.profile.paths[sim] == s.profile.library[sim].root
+}
+
+fn installed(s: Desk, id: str) -> bool {
+    for sim in 0..2u64 {
+        if !active(s, sim) { continue }
+        for a in s.profile.library[sim].addons {
+            for p in a.airports { if p.icao == id { return true } }
+        }
+    }
+    false
+}
+
+fn refresh(mut s: Desk, mut db: bsqlite.Database) needs { std.sys.Fs } fails { Problem } {
+    s.profile = load_profile(mut db)?
+    index_library(mut s)
+}
+
+fn update(mut s: Desk, mut db: bsqlite.Database, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs } fails { Problem } {
+    s.notice = ""
+    s.error = false
+    match move msg {
+        .Go(page) => s.page = page
+        .Query(q) => { s.query = move q; s.offset = 0; s.pick = .None }
+        .Filter(t) => { s.kind = move t; s.offset = 0; s.pick = .None }
+        .Sim(i) => { s.sim = i; s.offset = 0; s.pick = .None }
+        .Select(pick) => s.pick = .Some(pick)
+        .Offset(n) => { s.offset = n; s.pick = .None }
+        .Path(i, path) => s.paths[i] = move path
+        .Store(i) => {
+            save_path(mut db, i, s.paths[i])?
+            refresh(mut s, mut db)?
+            s.notice = "Saved the MSFS ${year(i)} path."
+        }
+        .Rescan(i) => {
+            if s.paths[i] != s.profile.paths[i] || s.paths[i].is_empty() {
+                fail Problem { message: "Save the folder before scanning." }
+            }
+            let found = scan(s.paths[i], i == 1)?
+            reconcile(mut found, s.profile.library[i])
+            if !replace_changed(mut db, i, found, s.profile.library[i])? {
+                s.notice = "Scan complete. All ${found.addons.len()} packages are unchanged."
+                return
+            }
+            refresh(mut s, mut db)?
+            s.notice = "Found ${found.addons.len()} packages and ${airport_count(found)} airport installations."
+        }
+        .Edit(field, value) => edit(mut s.draft, field, move value)
+        .Fill(field, value) => { edit(mut s.draft, field, move value); s.page = .Flights }
+        .File(path) => s.file = move path
+        .Import => {
+            let plan = plan_file(s.file)?
+            s.draft = move plan
+            s.notice = "Imported the plan. Review it before saving."
+        }
+        .Save => {
+            add_flight(mut db, s.draft.clone())?
+            refresh(mut s, mut db)?
+            s.draft = Plan {}
+            s.notice = "Saved to flight log."
+        }
+        .Status(id, stage) => {
+            set_stage(mut db, id, stage)?
+            refresh(mut s, mut db)?
+        }
+        .Locate(id) => { s.selected = move id; s.page = .Atlas }
+        .Zoom(factor) => s.zoom = std.f32.clamp(s.zoom * factor, 1.0, 4.0)
+        .Reset => s.zoom = 1.0
+        .Search(key) => cmds.focus(key)
+        .Quit => cmds.quit()
+    }
+}
+
+// Drive the same draw/dispatch protocol as ui.run (pkg/ui/window/run.blood).
+// Owning the event loop lets update borrow a live database and use Fs. The
+// toolkit's short-form callback only accepts a pure message handler.
+fn desktop(mut db: bsqlite.Database, move points: Map<str, Geo>, move p: Profile, demo: bool) -> u8 needs { ui.WindowHost, std.sys.Fs } {
+    let desk = Desk { points: move points, paths: p.paths.clone(), profile: move p, demo }
+    index_library(mut desk)
+    let window = ui.Window.open(1180.0, 760.0, "Flightsim Things", .Light, .Standard {})
+    if !window.is_open() { return 2 }
+    defer window.close()
+    let scene = ui.Scene.new<Msg>(1180.0, 760.0)
+    let (driver, event) = ui.engine.RunDriver.begin(mut window, mut scene, 16)
+    loop {
+        match move event {
+            .Done => break
+            .Draw => {
+                draw(desk, mut scene.draft)
+                let (next, pending) = ui.engine.RunDriver.after_draw(move driver, mut window, mut scene, 16)
+                driver = move next
+                event = move pending
+            }
+            .On { msg } => {
+                let cmds = ui.dispatch_prepare(mut scene)
+                update(mut desk, mut db, move msg, mut cmds) catch {
+                    e => { desk.notice = move e.message; desk.error = true }
+                }
+                ui.dispatch_commit(mut scene, move cmds)
+                event = .Draw
+            }
+        }
+    }
+    0
+}

@@ -1,0 +1,115 @@
+namespace dispatch
+
+// Each sim is replaced as a unit. Keep its current path independent of the last
+// successful scan, and flight history independent of both. This schema belongs
+// only to the experiment. Never attach the Electron profile.
+const SCHEMA: str = """
+CREATE TABLE IF NOT EXISTS paths (sim INTEGER PRIMARY KEY, folder TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS scans (sim INTEGER PRIMARY KEY, inventory TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS logbook (id INTEGER PRIMARY KEY, plan TEXT NOT NULL, stage TEXT NOT NULL);
+"""
+
+struct Profile {
+    paths: [str; 2] = ["", ""]
+    library: [Inventory; 2] = [Inventory {}, Inventory {}]
+    log: Vec<Flight> = []
+}
+
+fn db_error(e: bsqlite.Error) -> Problem {
+    Problem { message: "Database error: ${bsqlite.error_text(e)}" }
+}
+
+fn invalid_profile() -> Problem {
+    Problem { message: "Invalid profile data. Open a different experiment directory." }
+}
+
+fn sql_text(s: str) -> bsqlite.OwnedVal { .Text(std.bytes.of_str(s)) }
+
+fn as_text(v: bsqlite.OwnedVal) -> str fails { Problem } {
+    let .Text(bytes) = v else { fail invalid_profile() }
+    std.text.from_utf8(bytes) catch { _ => fail invalid_profile() }
+}
+
+fn as_sim(v: bsqlite.OwnedVal) -> u64 fails { Problem } {
+    let .Int(i) = v else { fail invalid_profile() }
+    if i != 0 && i != 1 { fail invalid_profile() }
+    i.to_u64()
+}
+
+fn open_profile(dir: str) -> bsqlite.Database needs { std.sys.Fs } fails { Problem } {
+    let file = std.path.join(dir, "dispatch-v1.sqlite")
+    let db = bsqlite.Database.open_rw(file) catch { e => fail db_error(e) }
+    errdefer bsqlite.Database.close(move db)
+    let _ = db.exec(SCHEMA) catch { e => fail db_error(e) }
+    move db
+}
+
+fn load_profile(mut db: bsqlite.Database) -> Profile needs { std.sys.Fs } fails { Problem } {
+    let p = Profile {}
+    let paths = db.query("SELECT sim, folder FROM paths") catch { e => fail db_error(e) }
+    for row in paths.rows { p.paths[as_sim(row.vals[0])?] = as_text(row.vals[1])? }
+    let scans = db.query("SELECT sim, inventory FROM scans") catch { e => fail db_error(e) }
+    for row in scans.rows {
+        let i = as_sim(row.vals[0])?
+        let data = as_text(row.vals[1])?
+        p.library[i] = std.json.decode<Inventory>(data) catch { _ => fail invalid_profile() }
+    }
+    let flights = db.query("SELECT id, plan, stage FROM logbook ORDER BY id DESC") catch { e => fail db_error(e) }
+    for row in flights.rows {
+        let .Int(id) = row.vals[0] else { fail invalid_profile() }
+        let data = as_text(row.vals[1])?
+        let plan = std.json.decode<Plan>(data) catch { _ => fail invalid_profile() }
+        let stage: Stage = match as_text(row.vals[2])? {
+            "Planned" => .Planned
+            "In flight" => .Airborne
+            "Completed" => .Completed
+            _ => fail invalid_profile()
+        }
+        p.log.push(Flight { id, stage, plan: move plan })
+    }
+    move p
+}
+
+fn save_path(mut db: bsqlite.Database, sim: u64, path: str) needs { std.sys.Fs } fails { Problem } {
+    if !std.path.is_abs(path) || path.contains("\0") { fail Problem { message: "Enter an absolute Packages or Community path." } }
+    let params: Vec<bsqlite.OwnedVal> = [.Int(sim.to_i64()), sql_text(path)]
+    let _ = db.exec_params("INSERT OR REPLACE INTO paths VALUES (?, ?)", params.view_of()) catch { e => fail db_error(e) }
+}
+
+fn save_scan(mut db: bsqlite.Database, sim: u64, inv: Inventory) needs { std.sys.Fs } fails { Problem } {
+    let params: Vec<bsqlite.OwnedVal> = [.Int(sim.to_i64()), sql_text(std.json.encode(inv))]
+    let _ = db.exec_params("INSERT OR REPLACE INTO scans VALUES (?, ?)", params.view_of()) catch { e => fail db_error(e) }
+}
+
+// Scans are deterministic. Compare all fields after restoring inconclusive
+// observations, including warnings and the path. Never skip the filesystem scan.
+fn replace_changed(mut db: bsqlite.Database, sim: u64, inv: Inventory, prior: Inventory) -> bool needs { std.sys.Fs } fails { Problem } {
+    if inv == prior { return false }
+    save_scan(mut db, sim, inv)?
+    true
+}
+
+fn add_flight(mut db: bsqlite.Database, move plan: Plan) needs { std.sys.Fs } fails { Problem } {
+    normalize(mut plan)?
+    let params: Vec<bsqlite.OwnedVal> = [sql_text(std.json.encode(plan))]
+    let _ = db.exec_params("INSERT INTO logbook(plan, stage) VALUES (?, 'Planned')", params.view_of()) catch { e => fail db_error(e) }
+}
+
+fn set_stage(mut db: bsqlite.Database, id: i64, stage: Stage) needs { std.sys.Fs } fails { Problem } {
+    let params: Vec<bsqlite.OwnedVal> = [sql_text(label(stage)), .Int(id)]
+    let changed = db.exec_params("UPDATE logbook SET stage = ? WHERE id = ?", params.view_of()) catch { e => fail db_error(e) }
+    if changed != 1 { fail Problem { message: "Flight not found." } }
+}
+
+fn seed_demo(mut db: bsqlite.Database, root: str) needs { std.sys.Fs } fails { Problem } {
+    let p = load_profile(mut db)?
+    let _ = db.exec("BEGIN") catch { e => fail db_error(e) }
+    for i in 0..2u64 {
+        if !p.paths[i].is_empty() { continue }
+        let path = std.path.join(root, if i == 0 { "msfs2020" } else { "msfs2024" })
+        let inv = scan(path, i == 1)?
+        save_path(mut db, i, path)?
+        save_scan(mut db, i, inv)?
+    }
+    let _ = db.exec("COMMIT") catch { e => fail db_error(e) }
+}

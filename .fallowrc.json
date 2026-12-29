@@ -4,6 +4,7 @@
   "failOnParseError": true,
   "entry": ["packages/electron/src/preload.ts"],
   "supportEntry": [
+    "experiments/blood/baseline.mjs",
     "scripts/bump-version.mjs",
     "scripts/check-release-version.mjs",
     "scripts/verify-release-assets.mjs",

@@ -1,0 +1,218 @@
+namespace dispatch
+
+@derive(Copy)
+struct Geo { lat: f32, lon: f32 }
+
+fn stations(dir: str) -> Map<str, Geo> needs { std.sys.Fs } fails { Problem } {
+    let points: Map<str, Geo> = Map.new()
+    // Four demo positions from electron/src/demo.ts plus Queenstown from OurAirports.
+    points.insert("KSEA", Geo { lat: 47.449, lon: -122.3093 })
+    points.insert("CYUL", Geo { lat: 45.4706, lon: -73.7408 })
+    points.insert("LOWI", Geo { lat: 47.2602, lon: 11.344 })
+    points.insert("RJTT", Geo { lat: 35.5523, lon: 139.7798 })
+    points.insert("NZQN", Geo { lat: -45.0192, lon: 168.7464 })
+    let path = std.path.join(dir, "stations.csv")
+    if !(std.sys.Fs.exists(path) ?? false) { return move points }
+    let raw = read_file(path)?
+    let invalid = Problem { message: "Expected ICAO,latitude,longitude in stations.csv." }
+    let data = raw.to_str() catch { _ => fail invalid.clone() }
+    for line in data.lines() {
+        if line.trim().is_empty() { continue }
+        let row = line.split(",")
+        if row.len() != 3 || !code(row[0], 3, 8) { fail invalid.clone() }
+        let lat = std.num.parse_f64(row[1]) catch { _ => fail invalid.clone() }
+        let lon = std.num.parse_f64(row[2]) catch { _ => fail invalid.clone() }
+        if !lat.is_finite() || !lon.is_finite() || lat.abs() > 90.0 || lon.abs() > 180.0 { fail invalid.clone() }
+        points.insert(upper(row[0]), Geo { lat: lat.to_f32(), lon: lon.to_f32() })
+    }
+    move points
+}
+
+@derive(Copy)
+struct Chart { w: f32, h: f32, center: Geo, scale: f32 }
+
+fn project(c: Chart, g: Geo) -> (f32, f32) {
+    let dx = g.lon - c.center.lon
+    if dx > 180.0 { dx -= 360.0 }
+    if dx < -180.0 { dx += 360.0 }
+    (c.w * 0.5 + dx * c.scale, c.h * 0.5 + (c.center.lat - g.lat) * c.scale)
+}
+
+fn dot(mut v: ui.View<Msg>, x: f32, y: f32, r: f32, color: u32) {
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - r, y - r, r * 2.0, r * 2.0), radius: r, fill: ink(color) })
+}
+
+fn land(mut v: ui.View<Msg>, c: Chart) {
+    let r = std.f32.min(c.scale * 0.73, 3.0)
+    for y in 0..90u64 {
+        let lat: f32 = 89.0 - 2.0 * y.to_f32()
+        for i in 0..45u64 {
+            let b = LAND[y].byte(i)
+            if b == '0' { continue }
+            let bits = if b >= 'a' { b - 'a' + 10 } else { b - '0' }
+            for j in 0..4u64 {
+                if (bits & (8u8 >> j.to_u8())) == 0 { continue }
+                let lon: f32 = (i * 4 + j).to_f32() * 2.0 - 179.0
+                let (px, py) = project(c, Geo { lat, lon })
+                if px > 0.0 && px < c.w && py > 0.0 && py < c.h { dot(mut v, px, py, r, 0x48708e) }
+            }
+        }
+    }
+}
+
+const RAD: f32 = 0.01745329252
+
+fn xyz(g: Geo) -> (f32, f32, f32) {
+    let lat = g.lat * RAD
+    (lat.cos() * (g.lon * RAD).cos(), lat.cos() * (g.lon * RAD).sin(), lat.sin())
+}
+
+fn direct_nm(a: Geo, b: Geo) -> u64 {
+    let (ax, ay, az) = xyz(a)
+    let (bx, by, bz) = xyz(b)
+    let cosine = std.f32.clamp(ax * bx + ay * by + az * bz, -1.0, 1.0)
+    (3440.065 * std.f32.acos(cosine)).round().to_u64()
+}
+
+fn route_label(s: Desk, f: Flight) -> str {
+    let summary = "${f.plan.callsign}    /    ${f.plan.departure} to ${f.plan.arrival}"
+    if s.points.lookup(f.plan.departure) is .Some(a) && s.points.lookup(f.plan.arrival) is .Some(b) {
+        return "$summary    /    ${direct_nm(a, b)} nm direct"
+    }
+    "$summary    /    Missing airport position"
+}
+
+// Normalized linear interpolation lies on the same great circle as the endpoints.
+fn route(mut v: ui.View<Msg>, c: Chart, a: Geo, b: Geo) {
+    let (ax, ay, az) = xyz(a)
+    let (bx, by, bz) = xyz(b)
+    let (last_x, last_y) = project(c, a)
+    for i in 1..180u64 {
+        let t = i.to_f32() / 180.0
+        let x = ax + (bx - ax) * t
+        let y = ay + (by - ay) * t
+        let z = az + (bz - az) * t
+        let p = Geo { lat: std.f32.atan2(z, (x * x + y * y).sqrt()) / RAD, lon: std.f32.atan2(y, x) / RAD }
+        let (px, py) = project(c, p)
+        if (px - last_x).abs() + (py - last_y).abs() > 5.0 {
+            if px >= 0.0 && px <= c.w && py >= 0.0 && py <= c.h { dot(mut v, px, py, 1.4, 0xffd573) }
+            last_x = px
+            last_y = py
+        }
+    }
+}
+
+fn codes(s: Desk) -> Vec<str> {
+    let out: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    for i in 0..2u64 {
+        if !active(s, i) { continue }
+        for a in s.profile.library[i].addons {
+            for p in a.airports {
+                if seen.insert(p.icao.clone()) { out.push(p.icao.clone()) }
+            }
+        }
+    }
+    out.sort()
+    move out
+}
+
+// Blood already supplies chart-local pointer coordinates. Resolve overlapping
+// targets by distance so that list order never hides a nearby airport.
+fn nearest(s: Desk, ids: Vec<str>, c: Chart, px: f32, py: f32) -> Option<str> {
+    let best: f32 = 18.0 * 18.0
+    let selected: Option<str> = .None
+    for id in ids {
+        let .Some(pos) = s.points.lookup(id) else { continue }
+        let (x, y) = project(c, pos)
+        if x < 0.0 || x > c.w || y < 0.0 || y > c.h { continue }
+        let d = (x - px) * (x - px) + (y - py) * (y - py)
+        if d < best { best = d; selected = .Some(id.clone()) }
+    }
+    move selected
+}
+
+fn map_view(s: Desk, mut v: ui.View<Msg>, ids: Vec<str>, c: Chart) {
+    let style = v.style(ui.Style { bg: .Some(ink(0x133655)), radius: 12.0, clip_children: true })
+    v.stack("chart", ui.Box { w: .Fixed(c.w), h: .Fixed(c.h), style }) { mut v =>
+        land(mut v, c)
+        if current(s.profile.log) is .Some(i) {
+            let f = s.profile.log[i].plan
+            if s.points.lookup(f.departure) is .Some(a) && s.points.lookup(f.arrival) is .Some(b) {
+                route(mut v, c, a, b)
+            }
+        }
+        for id in ids {
+            let .Some(pos) = s.points.lookup(id) else { continue }
+            let (x, y) = project(c, pos)
+            if x < 0.0 || x > c.w || y < 0.0 || y > c.h { continue }
+            let color: u32 = if id == s.selected { 0xffd573 } else { 0x8fe5ff }
+            dot(mut v, x, y, 8.0, 0x133655)
+            dot(mut v, x, y, 5.0, color)
+            let w = id.len().to_f32() * 9.0 + 8.0
+            let left = std.f32.clamp(x - w * 0.5, 1.0, c.w - w - 1.0)
+            let top = if y + 30.0 < c.h { y + 9.0 } else { y - 30.0 }
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(left, top, w, 20.0), radius: 4.0, fill: ink(0x133655) })
+            let _ = v.paint_text(id, ui.PaintText {
+                at: ui.Rect.new(left + 5.0, top + 1.0, w, 18.0), color: ink(color), font: ui.Font.sized(14.0, ui.FACE_MONO)
+            })
+        }
+    }
+    v.on_input() { move ev =>
+        if ev.kind is .Down { .. } {
+            if nearest(s, ids, c, ev.x, ev.y) is .Some(id) { return .Send(.Locate(move id)) }
+        }
+        .Pass
+    }
+}
+
+fn atlas_page(s: Desk, mut v: ui.View<Msg>, width: f32, height: f32) {
+    let ids = codes(s)
+    v.row("title", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+        heading(mut v, "name", "Scenery", 26.0)
+        caption(mut v, "count", "${ids.len()} airports")
+        v.space()
+        action(mut v, "minus", "−", .Zoom(0.5))
+        action(mut v, "plus", "+", .Zoom(2.0))
+        action(mut v, "reset", "Reset", .Reset)
+    }
+    let w = std.f32.max(160.0, width - 386.0)
+    let h = std.f32.max(120.0, height - 220.0)
+    let center = Geo { lat: 0.0, lon: 0.0 }
+    if s.zoom > 1.0 { center = s.points.lookup(s.selected) ?? center }
+    let chart = Chart { w, h, center, scale: std.f32.min((w - 30.0) / 360.0, (h - 30.0) / 180.0) * s.zoom }
+    v.row("contents", ui.Box { h: .Fill, gap: 16.0 }) { mut v =>
+        v.col("left", ui.Box { w: .Fixed(w), gap: 12.0 }) { mut v =>
+            map_view(s, mut v, ids, chart)
+            if current(s.profile.log) is .Some(i) {
+                caption(mut v, "route", route_label(s, s.profile.log[i]))
+            } else { caption(mut v, "legend", "Offline atlas    /    Select a marker or an airport to see its installations.") }
+        }
+        let box = panel(mut v)
+        v.scroll("airports", box) { mut v =>
+            heading(mut v, "installed", "Installed airports", 18.0)
+            if ids.is_empty() { action(mut v, "setup", "Open settings", .Go(.Settings), true) }
+            for id in ids {
+                let mapped = s.points.contains(id)
+                let title = if mapped { id.clone() } else { "$id    /    No position" }
+                tab(mut v, "select$id", title, id == s.selected, .Locate(id.clone()))
+                if id != s.selected { continue }
+                for sim in 0..2u64 {
+                    if !active(s, sim) { continue }
+                    for a in s.profile.library[sim].addons {
+                        for p in a.airports {
+                            if p.icao == id {
+                                detail(mut v, "${a.folder}-$sim-${p.key}", "${year(sim)}    ${a.title}    ${p.iata}")
+                            }
+                        }
+                    }
+                }
+                if mapped { action(mut v, "focus", "Focus airport", .Zoom(4.0)) }
+                v.row("plan", ui.Box { gap: 6.0 }) { mut v =>
+                    action(mut v, "dep", "Depart here", .Fill(.Departure, id.clone()))
+                    action(mut v, "arr", "Arrive here", .Fill(.Arrival, id.clone()))
+                }
+            }
+        }
+    }
+}

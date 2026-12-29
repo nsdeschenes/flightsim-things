@@ -1,0 +1,189 @@
+namespace dispatch
+
+@derive(std.Json, Eq)
+struct Addon {
+    folder: str
+    path: str
+    title: str
+    creator: str
+    version: str
+    content: str
+    airports: Vec<Airport> = []
+    incomplete: bool = false
+}
+
+@derive(std.Json, Eq)
+struct Inventory {
+    root: str = ""
+    addons: Vec<Addon> = []
+    warnings: Vec<str> = []
+}
+
+struct Source {
+    path: str
+    community: bool
+    entries: Vec<std.sys.DirEntry>
+    skip_wrappers: bool = false
+}
+
+fn listing(path: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } fails { Problem } {
+    let entries = std.sys.Fs.list(path) catch { _ => fail Problem { message: "Cannot open $path. Check the path and permissions." } }
+    entries.sort_by { a, b => std.text.cmp(a.name, b.name) }
+    move entries
+}
+
+fn is_dir(e: std.sys.DirEntry) -> bool { e.kind is .Dir || e.kind is .Symlink }
+
+fn find_entry(entries: Vec<std.sys.DirEntry>, name: str) -> Option<str> {
+    for e in entries { if std.text.eq_ignore_ascii_case(e.name, name) { return .Some(e.name.clone()) } }
+    .None
+}
+
+fn sources(path: str, modern: bool) -> Vec<Source> needs { std.sys.Fs } fails { Problem } {
+    if !std.path.is_abs(path) || path.contains("\0") { fail Problem { message: "Enter an absolute Packages or Community path." } }
+    let root = std.path.normalize(path)
+    let leaf = lower(std.path.file_name(root) ?? "")
+    let community = leaf == "community" || leaf == "community2024"
+    if community {
+        let _ = listing(root)?
+        root = std.path.parent(root) ?? root
+    }
+    let entries = listing(root)?
+    let names: Vec<str> = if modern { ["community2024", "community", "official2024", "official2020"] } else { ["community", "official"] }
+    let candidates = false
+    let recognized: Vec<str> = ["community", "community2024", "official", "official2024", "official2020"]
+    let children: Map<str, Vec<std.sys.DirEntry>> = Map.new()
+    if !community {
+        for e in entries {
+            if !is_dir(e) { continue }
+            let key = lower(e.name)
+            if !recognized.contains(key) { continue }
+            candidates = true
+            let dir = std.path.join(root, e.name)
+            if names.contains(key) {
+                let kids = listing(dir)?
+                if find_entry(kids, "manifest.json").is_some() { candidates = false; break }
+                children.insert(move dir, move kids)
+            } else if std.sys.Fs.exists(std.path.join(dir, "manifest.json")) ?? false {
+                candidates = false
+                break
+            }
+        }
+        if !candidates { return [Source { path: move root, community: true, entries: move entries }] }
+    }
+    let out: Vec<Source> = []
+    for name in names {
+        let .Some(actual) = find_entry(entries, name) else { continue }
+        let dir = std.path.join(root, actual)
+        let kids = children.remove(dir) ?? listing(dir)?
+        let official = name.starts_with("official")
+        if official {
+            for wrapper in ["Steam", "OneStore"] {
+                if find_entry(kids, wrapper) is .Some(child) {
+                    let sub = std.path.join(dir, child)
+                    out.push(Source { path: sub.clone(), community: false, entries: listing(sub)? })
+                }
+            }
+        }
+        out.push(Source { path: move dir, community: !official, entries: move kids, skip_wrappers: official })
+    }
+    if out.is_empty() { fail Problem { message: "No package folders for this simulator at $root." } }
+    move out
+}
+
+fn manifest(path: str, folder: str, capture: bool, mut originals: Vec<str>) -> Addon needs { std.sys.Fs } fails { Problem } {
+    let file = std.path.join(path, "manifest.json")
+    let raw = read_file(file)?
+    let obj = parse_file(raw, file)?
+    if !obj.is_object() { fail Problem { message: "Manifest must be an object." } }
+    if capture {
+        let json = raw.to_str() catch { _ => fail Problem { message: "Manifest must be UTF-8." } }
+        originals.push(move json)
+    }
+    let title = text(obj, "title")
+    Addon {
+        path: path.clone(), folder: folder.clone()
+        title: if title.is_empty() { folder.clone() } else { move title }
+        creator: text(obj, "creator"), version: text(obj, "package_version"), content: text(obj, "content_type")
+    }
+}
+
+@derive(Copy, Eq)
+enum ManifestMode { Discard, Capture }
+
+fn scan(path: str, modern: bool) -> Inventory needs { std.sys.Fs } fails { Problem } {
+    let unused: Vec<str> = []
+    scan_packages(path, modern, .Discard, mut unused)?
+}
+
+// The existing Electron schema needs the exact original text, including a
+// possible BOM. Capture it from the same read only for the worker protocol.
+fn scan_packages(path: str, modern: bool, mode: ManifestMode, mut originals: Vec<str>) -> Inventory needs { std.sys.Fs } fails { Problem } {
+    let out = Inventory { root: path.clone() }
+    let seen: Set<str> = Set.new()
+    for source in sources(path, modern)? {
+        for entry in source.entries {
+            if !is_dir(entry) { continue }
+            let key = lower(entry.name)
+            if source.skip_wrappers && (key == "steam" || key == "onestore") { continue }
+            if seen.contains(key) { continue }
+            let dir = std.path.join(source.path, entry.name)
+            if entry.kind is .Symlink {
+                if (try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(dir))) is .Ok(st) {
+                    if !(st.kind is .Dir) { continue }
+                }
+            }
+            let a = manifest(dir, entry.name, mode == .Capture, mut originals) catch {
+                e => { out.warnings.push("${entry.name}: ${e.message}"); continue }
+            }
+            let _ = seen.insert(move key)
+            if source.community && upper(a.content) == "SCENERY" {
+                match (try discover(dir, entry.name)) {
+                    .Ok(points) => a.airports = move points
+                    .Err(e) => {
+                        a.incomplete = true
+                        out.warnings.push("${entry.name}: ${e.message}")
+                    }
+                }
+            }
+            out.addons.push(move a)
+        }
+    }
+    move out
+}
+
+// A missing layout is inconclusive. A successful, empty layout really removes
+// the airport. Never carry a point between installations with the same name.
+fn reconcile(mut fresh: Inventory, old: Inventory) {
+    let previous: Map<str, u64> = Map.new()
+    for i in 0..old.addons.len() {
+        if !old.addons[i].airports.is_empty() { previous.insert(old.addons[i].path.clone(), i) }
+    }
+    for a in mut fresh.addons {
+        if a.incomplete {
+            if previous.lookup(a.path) is .Some(i) { a.airports = old.addons[i].airports.clone() }
+        }
+    }
+}
+
+fn category(a: Addon) -> str {
+    if !a.airports.is_empty() { return "Airport" }
+    match upper(a.content) {
+        "AIRCRAFT" => "Aircraft"
+        "SCENERY" => "Scenery"
+        "LIVERY" => "Livery"
+        _ => "Other"
+    }
+}
+
+fn search_key(a: Addon) -> str {
+    let key = "${a.title} ${a.folder} ${a.creator} ${a.version} ${a.content} ${category(a)}"
+    for p in a.airports { key.push(" ${p.icao} ${p.iata} ${p.name}") }
+    lower(key)
+}
+
+fn airport_count(inv: Inventory) -> u64 {
+    let n: u64 = 0
+    for a in inv.addons { n += a.airports.len() }
+    n
+}

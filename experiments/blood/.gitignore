@@ -1,0 +1,6 @@
+dispatch
+dispatch.exe
+scanner
+scanner.exe
+.dispatch/
+__pycache__/

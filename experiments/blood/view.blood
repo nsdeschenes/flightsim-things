@@ -1,0 +1,150 @@
+namespace dispatch
+
+const INK: u32 = 0x122941
+const SUB: u32 = 0x50657b
+const BLUE: u32 = 0x155cd8
+const EDGE: u32 = 0xd9e3ef
+const WASH: u32 = 0xe3eeff
+const PAPER: u32 = 0xf5f8fc
+const WHITE: u32 = 0xffffff
+
+fn ink(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+fn year(i: u64) -> str { if i == 0 { "2020" } else { "2024" } }
+
+fn type_style(mut v: ui.View<Msg>, size: f32, color: u32, face: u8) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(ink(color)), font: ui.Font.sized(size, face) })
+}
+
+fn caption(mut v: ui.View<Msg>, key: str, value: str) {
+    let st = type_style(mut v, 13.0, SUB, ui.FACE_MEDIUM)
+    v.text(key, value, st)
+}
+
+fn heading(mut v: ui.View<Msg>, key: str, value: str, size: f32 = 20.0) {
+    let st = type_style(mut v, size, INK, ui.FACE_SEMIBOLD)
+    v.text(key, value, st)
+    v.describe_heading()
+}
+
+fn detail(mut v: ui.View<Msg>, key: str, value: str, width: ui.Sizing = .Fill) {
+    let st = type_style(mut v, 14.0, INK, ui.FACE_REGULAR)
+    v.text_box(key, value, width, .Hug, st)
+}
+
+fn action(mut v: ui.View<Msg>, key: str, value: str, move msg: Msg, primary: bool = false) {
+    let st = v.style(ui.Style {
+        bg: .Some(ink(if primary { BLUE } else { WHITE }))
+        hover_bg: .Some(ink(if primary { 0x1049b2 } else { WASH }))
+        color: .Some(ink(if primary { WHITE } else { BLUE }))
+        border_w: 1.0, border: .Some(ink(if primary { BLUE } else { EDGE }))
+        font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), radius: 7.0, pad: ui.Insets.xy(14.0, 8.0)
+    })
+    v.button_box(key, value, .Hug, .Fixed(36.0), st, move msg)
+}
+
+fn tab(mut v: ui.View<Msg>, key: str, value: str, selected: bool, move msg: Msg) {
+    let st = v.style(ui.Style {
+        color: .Some(ink(if selected { BLUE } else { SUB }))
+        bg: .Some(if selected { ink(WASH) } else { ui.Color.clear() })
+        hover_bg: .Some(ink(0xd6e6ff)), radius: 7.0, pad: ui.Insets.xy(11.0, 7.0)
+        font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD)
+    })
+    v.button_box(key, value, .Hug, .Fixed(33.0), st, move msg)
+}
+
+fn field_spec(mut v: ui.View<Msg>) -> ui.FieldSpec {
+    let st = v.style(ui.Style {
+        color: .Some(ink(INK)), bg: .Some(ink(WHITE)), caret_ink: .Some(ink(BLUE))
+        border: .Some(ink(0x91a6bb)), border_w: 1.0, hover_border: .Some(ink(BLUE)), radius: 6.0
+        pad: ui.Insets.xy(10.0, 6.0)
+    })
+    ui.FieldSpec { font: .Some(ui.Font.sized(15.0, ui.FACE_REGULAR)), style: st, h: .Fixed(36.0) }
+}
+
+fn panel(mut v: ui.View<Msg>, width: ui.Sizing = .Fill) -> ui.Box {
+    let style = v.style(ui.Style {
+        bg: .Some(ink(WHITE)), radius: 12.0, border: .Some(ink(EDGE)), border_w: 1.0
+        pad: ui.Insets.all(20.0), clip_children: true
+    })
+    ui.Box { w: width, h: .Fill, gap: 13.0, style }
+}
+
+fn rule(mut v: ui.View<Msg>, key: str) {
+    let style = v.style(ui.Style { bg: .Some(ink(EDGE)) })
+    v.rect(key, ui.Box { h: .Fixed(1.0), style })
+}
+
+fn brand(mut v: ui.View<Msg>) {
+    v.canvas_static("mark", ui.Size { w: 34.0, h: 34.0 }) { mut c =>
+        let stroke = ui.canvas.StrokeStyle { width: 4.0, ink: ink(BLUE), caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(6.0, 28.0), ui.canvas.Pt.new(28.0, 6.0), stroke)
+        c.line(ui.canvas.Pt.new(3.0, 11.0), ui.canvas.Pt.new(21.0, 13.0), stroke)
+        c.line(ui.canvas.Pt.new(21.0, 13.0), ui.canvas.Pt.new(23.0, 31.0), stroke)
+        c.line(ui.canvas.Pt.new(3.0, 23.0), ui.canvas.Pt.new(11.0, 31.0), stroke)
+    }
+    heading(mut v, "name", "Flightsim Things", 18.0)
+}
+
+fn draw(s: Desk, mut v: ui.View<Msg>) {
+    let width = v.width()
+    let height = v.height()
+    let bg = v.style(ui.Style { bg: .Some(ink(PAPER)) })
+    let head = v.style(ui.Style { bg: .Some(ink(WHITE)), pad: ui.Insets.xy(24.0, 13.0) })
+    v.col("app", ui.Box { h: .Fill, style: bg }) { mut v =>
+        v.row("nav", ui.Box { style: head, align: .Center, gap: 8.0 }) { mut v =>
+            if width > 760.0 { brand(mut v); v.space() }
+            tab(mut v, "library", "Library", s.page == .Library, .Go(.Library))
+            tab(mut v, "atlas", "Scenery", s.page == .Atlas, .Go(.Atlas))
+            tab(mut v, "flights", "Flights", s.page == .Flights, .Go(.Flights))
+            tab(mut v, "settings", "Settings", s.page == .Settings, .Go(.Settings))
+            if width > 870.0 {
+                v.space()
+                caption(mut v, "profile", if s.demo { "Demo profile" } else { "Local profile" })
+            }
+        }
+        rule(mut v, "edge")
+        v.col("body", ui.Box { h: .Fill, gap: 15.0, pad: ui.Insets.xy(24.0, 18.0) }) { mut v =>
+            match s.page {
+                .Library => library_page(s, mut v, width)
+                .Flights => flight_page(s, mut v, width)
+                .Atlas => atlas_page(s, mut v, width, height)
+                .Settings => settings_page(s, mut v)
+            }
+            if !s.notice.is_empty() {
+                let tone: u32 = if s.error { 0xa32643 } else { 0x12644f }
+                let st = type_style(mut v, 14.0, tone, ui.FACE_SEMIBOLD)
+                v.text_box("notice", s.notice, .Fill, .Hug, st)
+                v.describe_live_polite()
+            }
+        }
+    }
+    v.key(.Char { ch: 'q' }, ui.Mods { cmd: true }, .Quit)
+}
+
+fn settings_page(s: Desk, mut v: ui.View<Msg>) {
+    heading(mut v, "title", "Simulator folders", 25.0)
+    let box = panel(mut v)
+    v.scroll("sources", box) { mut v =>
+        for i in 0..2u64 {
+            v.col("source$i", ui.Box { gap: 10.0 }) { mut v =>
+                heading(mut v, "sim$i", "MSFS ${year(i)}")
+                caption(mut v, "help$i", "Packages or Community folder")
+                let spec = field_spec(mut v)
+                v.field("path$i", "MSFS ${year(i)} folder", s.paths[i], spec) { move value => .Path(i, move value) }
+                v.row("tools$i", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+                    action(mut v, "store$i", "Save path", .Store(i))
+                    action(mut v, "scan$i", "Scan add-ons", .Rescan(i), true)
+                    if active(s, i) {
+                        caption(mut v, "count$i", "${s.profile.library[i].addons.len()} packages   /   ${airport_count(s.profile.library[i])} airport installations")
+                    } else if !s.profile.paths[i].is_empty() { caption(mut v, "pending$i", "Scan this folder to update the library.") }
+                }
+                if active(s, i) {
+                    for j in 0..s.profile.library[i].warnings.len() {
+                        detail(mut v, "warning$i-$j", s.profile.library[i].warnings[j])
+                    }
+                }
+            }
+            if i == 0 { rule(mut v, "split") }
+        }
+    }
+}

@@ -241,6 +241,10 @@ qemu-x86_64 -cpu max "$node_bin" node_modules/oxlint/bin/oxlint
 
 ## Reference and license
 
+The [Blood desktop experiment](experiments/blood/README.md) has its own
+profile and build. Its [report](experiments/blood/REPORT.md) compares local
+workflows, developer iteration and runtime costs against this app.
+
 This foundation adapts the package layout and build conventions of
 [nsdeschenes/shop-things](https://github.com/nsdeschenes/shop-things/tree/e729b1c4826c5a096d4cc99f9546a9fa6a22fc12)
 at commit `e729b1c4826c5a096d4cc99f9546a9fa6a22fc12` as an architectural

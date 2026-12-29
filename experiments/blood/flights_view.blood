@@ -1,0 +1,111 @@
+namespace dispatch
+
+fn plan_field(mut v: ui.View<Msg>, key: str, title: str, value: str, field: Field) {
+    v.col(key, ui.Box { gap: 6.0 }) { mut v =>
+        caption(mut v, "label$key", title)
+        let spec = field_spec(mut v)
+        v.field("input$key", title, value, spec) { move next => .Edit(field, move next) }
+    }
+}
+
+fn suggestions(s: Desk, mut v: ui.View<Msg>, value: str, field: Field) {
+    let q = upper(value)
+    if q.is_empty() { return }
+    let seen: Set<str> = Set.new()
+    for i in 0..2u64 {
+        if !active(s, i) { continue }
+        for a in s.profile.library[i].addons {
+            for p in a.airports {
+                if p.icao == q || seen.contains(p.icao) { continue }
+                if p.icao.contains(q) || p.iata.contains(q) || upper(p.name).contains(q) {
+                    let _ = seen.insert(p.icao.clone())
+                    let id = if field == .Departure { "dep" } else { "arr" }
+                    tab(mut v, "$id${p.icao}", "${p.icao}    ${p.iata}", false, .Fill(field, p.icao.clone()))
+                    if seen.len() >= 4 { return }
+                }
+            }
+        }
+    }
+}
+
+fn estimates(p: Plan) -> str {
+    let parts: Vec<str> = []
+    if !p.alternate.is_empty() { parts.push("Alt ${p.alternate}") }
+    if p.altitude is .Some(ft) { parts.push("$ft ft") }
+    if p.distance is .Some(nm) { parts.push("$nm nm") }
+    if p.duration is .Some(sec) {
+        let minutes = (sec + 30) / 60
+        parts.push("${minutes / 60}h ${minutes % 60}m")
+    }
+    std.text.join(parts, "   /   ")
+}
+
+fn editor(s: Desk, mut v: ui.View<Msg>, w: f32) {
+    let box = panel(mut v, .Fixed(w))
+    v.scroll("plan", box) { mut v =>
+        heading(mut v, "title", "New flight")
+        v.row("airports", ui.Box { gap: 12.0 }) { mut v =>
+            plan_field(mut v, "departure", "Departure", s.draft.departure, .Departure)
+            plan_field(mut v, "arrival", "Arrival", s.draft.arrival, .Arrival)
+        }
+        suggestions(s, mut v, s.draft.departure, .Departure)
+        suggestions(s, mut v, s.draft.arrival, .Arrival)
+        v.row("aircraft", ui.Box { gap: 12.0 }) { mut v =>
+            plan_field(mut v, "type", "Aircraft type", s.draft.aircraft, .Aircraft)
+            plan_field(mut v, "call", "Call sign", s.draft.callsign, .Callsign)
+        }
+        plan_field(mut v, "route", "Route (optional)", s.draft.route, .Route)
+        let summary = estimates(s.draft)
+        if !summary.is_empty() { detail(mut v, "estimates", summary) }
+        action(mut v, "save", "Save flight", .Save, true)
+        rule(mut v, "line")
+        caption(mut v, "help", "SimBrief JSON file path")
+        let spec = field_spec(mut v)
+        v.field("file", "SimBrief JSON file", s.file, spec) { move path => .File(move path) }
+        action(mut v, "import", "Import plan", .Import)
+    }
+}
+
+fn airport_link(s: Desk, mut v: ui.View<Msg>, key: str, id: str) {
+    if installed(s, id) { tab(mut v, key, id, true, .Locate(id.clone())) }
+    else { heading(mut v, key, id, 16.0) }
+}
+
+fn flight_page(s: Desk, mut v: ui.View<Msg>, width: f32) {
+    v.row("heading", ui.Box { gap: 20.0, align: .Center }) { mut v =>
+        heading(mut v, "title", "Flights", 26.0)
+        if current(s.profile.log) is .Some(index) {
+            let f = s.profile.log[index]
+            caption(mut v, "current", "${label(f.stage)}    /    ${f.plan.callsign}    ${f.plan.departure} to ${f.plan.arrival}")
+        }
+    }
+    v.row("workspace", ui.Box { h: .Fill, gap: 16.0 }) { mut v =>
+        editor(s, mut v, std.f32.clamp(width * 0.38, 305.0, 440.0))
+        let box = panel(mut v)
+        v.scroll("log", box) { mut v =>
+            heading(mut v, "log-title", "Flight log")
+            if s.profile.log.is_empty() {
+                detail(mut v, "empty", "Save a flight to track it here. Enter an airport code or search your scanned scenery by name.")
+            }
+            for f in s.profile.log {
+                let id = f.id
+                rule(mut v, "line$id")
+                v.row("route$id", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                    airport_link(s, mut v, "dep$id", f.plan.departure)
+                    caption(mut v, "arrow$id", "to")
+                    airport_link(s, mut v, "arr$id", f.plan.arrival)
+                    v.space()
+                    caption(mut v, "plane$id", "${f.plan.callsign}   /   ${f.plan.aircraft}")
+                }
+                if !f.plan.route.is_empty() { detail(mut v, "path$id", f.plan.route) }
+                let info = estimates(f.plan)
+                if !info.is_empty() { detail(mut v, "summary$id", info) }
+                v.row("status$id", ui.Box { gap: 6.0 }) { mut v =>
+                    for stage in [Stage.Planned, Stage.Airborne, Stage.Completed] {
+                        tab(mut v, "$id-${label(stage)}", label(stage), f.stage == stage, .Status(id, stage))
+                    }
+                }
+            }
+        }
+    }
+}

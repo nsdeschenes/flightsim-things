@@ -1,0 +1,110 @@
+namespace dispatch
+
+fn matching(s: Desk) -> Vec<u64> {
+    let query = lower(s.query.trim())
+    let found: Vec<u64> = []
+    for i in 0..s.rows.len() {
+        let row = s.rows[i]
+        if !active(s, row.pick.sim) || (s.sim != 2 && row.pick.sim != s.sim) { continue }
+        if !s.kind.is_empty() && row.kind != s.kind { continue }
+        if query.is_empty() || row.key.contains(query) { found.push(i) }
+    }
+    move found
+}
+
+fn selection_style(mut v: ui.View<Msg>, selected: bool) -> ui.StyleId {
+    v.style(ui.Style {
+        radius: 7.0, pad: ui.Insets.xy(10.0, 9.0)
+        bg: .Some(ink(if selected { WASH } else { WHITE })), hover_bg: .Some(ink(if selected { WASH } else { PAPER }))
+    })
+}
+
+fn inspector(s: Desk, mut v: ui.View<Msg>, pick: Pick) {
+    let a = s.profile.library[pick.sim].addons[pick.index]
+    let box = panel(mut v, .Fixed(315.0))
+    v.scroll("inspect${pick.sim}-${pick.index}", box) { mut v =>
+        caption(mut v, "type", "MSFS ${year(pick.sim)}   /   ${category(a)}")
+        let name = type_style(mut v, 19.0, INK, ui.FACE_SEMIBOLD)
+        v.text_box("title", a.title, .Fill, .Hug, name)
+        rule(mut v, "rule")
+        if !a.creator.is_empty() { detail(mut v, "creator", a.creator) }
+        if !a.version.is_empty() { detail(mut v, "version", "Version ${a.version}") }
+        for j in 0..a.airports.len() {
+            let p = a.airports[j]
+            if !p.name.is_empty() { detail(mut v, "airport$j", p.name) }
+            action(mut v, "locate$j", "View ${p.icao} in Scenery", .Locate(p.icao.clone()))
+        }
+        if a.incomplete { caption(mut v, "warning", "Airport scan incomplete") }
+        caption(mut v, "label", "Installation path")
+        detail(mut v, "path", a.path)
+    }
+}
+
+fn library_page(s: Desk, mut v: ui.View<Msg>, width: f32) {
+    let indices = matching(s)
+    let total = indices.len()
+    let first = if s.offset < total { s.offset } else { 0 }
+    let end = std.num.min(first + 50, total)
+    let selected = if total > 0 { s.pick ?? s.rows[indices[first]].pick } else { Pick { sim: 0, index: 0 } }
+    v.row("top", ui.Box { gap: 14.0, align: .Center }) { mut v =>
+        heading(mut v, "title", "Library", 26.0)
+        caption(mut v, "count", "$total packages")
+        v.space()
+        for i in [2u64, 0u64, 1u64] {
+            tab(mut v, "sim$i", if i == 2 { "Both simulators" } else { "MSFS ${year(i)}" }, s.sim == i, .Sim(i))
+        }
+    }
+    v.row("filters", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
+        let spec = field_spec(mut v)
+        v.field("search", "Search packages", s.query, spec) { move q => .Query(move q) }
+        v.key(.Char { ch: '/' }, ui.Mods {}, .Search(v.last_id()))
+        if !s.query.is_empty() { tab(mut v, "clear", "Clear", false, .Query("")) }
+        for t in ["", "Aircraft", "Airport", "Livery", "Scenery", "Other"] {
+            tab(mut v, "type$t", if t.is_empty() { "All" } else { t }, s.kind == t, .Filter(t.clone()))
+        }
+    }
+    if total == 0 {
+        if !active(s, 0) && !active(s, 1) {
+            heading(mut v, "empty", "Scan a simulator folder to build your library.")
+            action(mut v, "setup", "Open settings", .Go(.Settings), true)
+        } else {
+            detail(mut v, "empty", "No packages match. Try a different search or filter.")
+        }
+        return
+    }
+    v.row("workspace", ui.Box { gap: 16.0, h: .Fill }) { mut v =>
+        let box = panel(mut v)
+        v.col("packages", box) { mut v =>
+            v.row("labels", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                caption(mut v, "package", "Package")
+                v.space()
+                let st = type_style(mut v, 13.0, SUB, ui.FACE_MEDIUM)
+                v.text_box("type", "Type", .Fixed(102.0), .Hug, st)
+                v.text_box("simulator", "Simulator", .Fixed(86.0), .Hug, st)
+            }
+            rule(mut v, "divider")
+            v.scroll("results$first", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
+                for j in first..end {
+                    let row = s.rows[indices[j]]
+                    let st = selection_style(mut v, selected == row.pick)
+                    v.row("item${indices[j]}", ui.Box { align: .Center, gap: 12.0, style: st }) { mut v =>
+                        v.on_click(.Select(row.pick))
+                        let name = type_style(mut v, 14.0, INK, ui.FACE_MEDIUM)
+                        let muted = type_style(mut v, 13.0, SUB, ui.FACE_REGULAR)
+                        v.text_box("name$j", row.title, .Fill, .Hug, name)
+                        v.text_box("category$j", row.kind, .Fixed(102.0), .Hug, muted)
+                        v.text_box("year$j", "MSFS ${year(row.pick.sim)}", .Fixed(86.0), .Hug, muted)
+                    }
+                }
+            }
+            if total > 50 {
+                v.row("pager", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+                    if first > 0 { action(mut v, "prev", "Previous", .Offset(first - 50)) }
+                    caption(mut v, "range", "${first + 1}–$end of $total")
+                    if end < total { action(mut v, "next", "Next", .Offset(end)) }
+                }
+            }
+        }
+        if width >= 800.0 { inspector(s, mut v, selected) }
+    }
+}

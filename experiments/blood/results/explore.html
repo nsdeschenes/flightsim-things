@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Flightsim Things · Blood desktop experiment</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --background: light-dark(#fff, #101923);
+        --foreground: light-dark(#122941, #ebf3ff);
+        --border: light-dark(#d9e3ef, #344859);
+        --muted-foreground: light-dark(#50657b, #96abbe);
+        --chart-1: light-dark(#155cd8, #70b8ff);
+        --chart-2: light-dark(#b6580a, #ffc261);
+        --secondary: light-dark(#f0f4f8, #213447);
+        --radius: 8px;
+        --font-sans: system-ui, sans-serif;
+      }
+      html {
+        max-width: 850px;
+        margin: 40px auto;
+        padding: 0 16px;
+        background: var(--background);
+      }
+      h1 {
+        font-size: 24px;
+        letter-spacing: -0.025em;
+        margin: 0 0 6px;
+      }
+      p {
+        color: var(--muted-foreground);
+        margin: 0 0 18px;
+        line-height: 1.5;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font: 14px var(--font-sans);
+        color: var(--foreground);
+        font-variant-numeric: tabular-nums;
+      }
+      nav,
+      .line,
+      .legend,
+      section {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      nav {
+        border-bottom: 1px solid var(--border);
+        gap: 20px;
+        margin: 0 0 15px;
+      }
+      button,
+      select {
+        color: inherit;
+        background: transparent;
+        border: 0;
+        font: inherit;
+        cursor: pointer;
+      }
+      button {
+        color: var(--muted-foreground);
+        padding: 8px 0 10px;
+        border-bottom: 2px solid transparent;
+        font-size: 14px;
+        font-weight: 550;
+      }
+      button[aria-pressed='true'] {
+        color: var(--foreground);
+        border-color: var(--foreground);
+      }
+      .line {
+        justify-content: space-between;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      select {
+        font-size: 13px;
+        border: 1px solid var(--border);
+        padding: 6px 8px;
+        border-radius: var(--radius);
+        background: var(--background);
+      }
+      .legend {
+        margin: 16px 0;
+        font-size: 13px;
+        gap: 18px;
+      }
+      .legend span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      i {
+        width: 9px;
+        height: 9px;
+        border-radius: 3px;
+        display: inline-block;
+      }
+      .one {
+        background: var(--chart-1);
+      }
+      .two {
+        background: var(--chart-2);
+      }
+      .chart {
+        display: grid;
+        gap: 14px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 123px minmax(60px, 1fr) 94px;
+        align-items: center;
+        row-gap: 4px;
+        column-gap: 11px;
+      }
+      h3 {
+        grid-row: span 2;
+        margin: 0;
+        font-size: 13px;
+        font-weight: 530;
+      }
+      em {
+        display: block;
+        width: 100%;
+        height: 12px;
+        border-radius: 3px;
+        background: var(--secondary);
+        overflow: hidden;
+      }
+      b {
+        display: block;
+        height: 12px;
+        min-width: 1px;
+        border-radius: 3px;
+      }
+      strong {
+        text-align: right;
+        font-size: 13px;
+        font-weight: 550;
+      }
+      small {
+        display: block;
+        color: var(--muted-foreground);
+        font-size: 12px;
+        line-height: 1.5;
+        margin-top: 14px;
+      }
+      img {
+        width: 100%;
+        display: block;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 505px) {
+        nav {
+          gap: 12px;
+        }
+        button {
+          font-size: 13px;
+        }
+        .pair {
+          grid-template-columns: 1fr 81px;
+          gap: 4px 8px;
+        }
+        h3 {
+          grid-column: span 2;
+          grid-row: auto;
+        }
+        strong {
+          font-size: 12px;
+        }
+        .legend {
+          margin: 12px 0;
+        }
+        .chart {
+          gap: 10px;
+        }
+        select {
+          font-size: 12px;
+          padding: 6px 3px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Flightsim Things in Blood</h1>
+    <p>Release build on Linux x64 · December 2026</p>
+    <nav>
+      <button aria-pressed="true">Benchmarks</button><button>Scenery</button
+      ><button>Flights</button>
+    </nav>
+    <div id="lab">
+      <div class="line">
+        <select id="mode" aria-label="Measurement">
+          <option value="worker">Same database · swap scanner</option>
+          <option value="disk">Disk · replace inventory</option>
+          <option value="tmpfs">RAM · replace inventory</option>
+          <option value="rescan">Disk · unchanged rescan</option>
+          <option value="app">Desktop · fresh launch</option></select
+        ><select id="count" aria-label="Packages">
+          <option value="12">12 packages</option>
+          <option value="120">120 packages</option>
+          <option value="1200" selected>1,200 packages</option>
+          <option value="4800">4,800 packages</option>
+        </select>
+      </div>
+      <div class="legend">
+        <span><i class="one"></i><span id="first"></span></span
+        ><span><i class="two"></i><span id="second"></span></span>
+      </div>
+      <div id="chart" class="chart" aria-live="polite"></div>
+      <small id="note"></small>
+    </div>
+    <div id="atlas" hidden>
+      <img alt="Scenery map and Seattle installations" src="atlas.png" /><small
+        >Native Blood desktop · Offline airport map with an active Seattle to Innsbruck
+        flight.</small
+      >
+    </div>
+    <div id="flights" hidden>
+      <img alt="Flight log and editor" src="flights.png" /><small
+        >Native Blood desktop · A manual flight in progress and a completed SimBrief
+        import.</small
+      >
+    </div>
+    <script>
+      const data = {
+          disk: {
+            12: [
+              [1.052, 0.6807, 0.3457, 0.0132],
+              [82.4508, 16.2539, 70.5838, 0.1321],
+            ],
+            120: [
+              [193.1201, 6.3596, 186.5636, 0.1117],
+              [148.7885, 95.7744, 55.2258, 0.3115],
+            ],
+            1200: [
+              [308.2505, 61.1496, 246.7231, 0.7773],
+              [1940.2407, 962.1315, 966.1904, 2.4328],
+            ],
+            4800: [
+              [1104.4456, 250.8497, 850.3321, 3.1473],
+              [5045.3901, 3629.5914, 1309.414, 8.1612],
+            ],
+          },
+          tmpfs: {
+            12: [
+              [0.9073, 0.5566, 0.3261, 0.0137],
+              [16.5823, 13.1709, 2.8475, 0.0833],
+            ],
+            120: [
+              [5.384, 4.4059, 0.8932, 0.0845],
+              [103.6578, 97.3911, 6.4687, 0.2513],
+            ],
+            1200: [
+              [48.8614, 42.8431, 5.3146, 0.781],
+              [922.9348, 872.8767, 45.5584, 2.778],
+            ],
+            4800: [
+              [193.5835, 168.8746, 21.364, 3.1456],
+              [3585.5242, 3406.2005, 169.2902, 7.1231],
+            ],
+          },
+          rescan: {
+            12: [
+              [1.0035, 0.6796, 0.3036, 0.0129],
+              [0.8817, 0.6678, 0.1947, 0.0121],
+            ],
+            120: [
+              [209.4464, 6.3685, 202.9354, 0.0943],
+              [6.421, 5.9173, 0.4143, 0.0826],
+            ],
+            1200: [
+              [242.2772, 61.0783, 180.7657, 0.7891],
+              [63.9143, 60.5793, 2.6098, 0.7364],
+            ],
+            4800: [
+              [1428.7994, 243.2485, 1184.0341, 3.3361],
+              [260.4498, 246.2174, 11.3076, 3.1174],
+            ],
+          },
+          worker: {
+            12: [
+              [55.2152, 4.483, 50.534, 0.1255],
+              [66.0907, 14.2882, 50.5352, 0.1153],
+            ],
+            120: [
+              [113.7437, 10.937, 101.4959, 0.4478],
+              [208.794, 108.7859, 94.2592, 0.2936],
+            ],
+            1200: [
+              [225.3044, 70.2909, 152.9867, 2.3664],
+              [1267.8258, 748.6748, 423.5029, 2.4923],
+            ],
+            4800: [
+              [1998.3684, 271.8807, 1719.8988, 9.6529],
+              [4779.9983, 3559.1917, 1140.5802, 8.0727],
+            ],
+          },
+        },
+        $ = id => document.getElementById(id);
+      function draw() {
+        const m = $('mode').value,
+          app = m === 'app',
+          skip = m === 'rescan',
+          worker = m === 'worker';
+        $('count').hidden = app;
+        $('first').textContent = worker
+          ? 'Blood worker'
+          : skip
+            ? 'Blood · skip identical'
+            : 'Blood';
+        $('second').textContent = app
+          ? 'Electron'
+          : skip
+            ? 'Blood · always replace'
+            : 'TypeScript';
+        const [a, b] = app
+          ? [
+              [75.34, 2.434],
+              [396.84, 2.716],
+            ]
+          : skip
+            ? [...data[m][$('count').value]].reverse()
+            : data[m][$('count').value];
+        const labels = app
+          ? ['Process memory', 'Visible frame']
+          : ['Total', 'Scan files', 'Storage', 'Index + search'];
+        $('chart').innerHTML = labels
+          .map((title, i) => {
+            const unit = app ? (i === 0 ? ' MiB' : ' s') : ' ms',
+              max = Math.max(a[i], b[i]);
+            return (
+              '<div class="pair"><h3>' +
+              title +
+              '</h3>' +
+              [a, b]
+                .map((series, j) => {
+                  const x = series[i],
+                    places = x < 0.1 ? 3 : x < 10 ? 2 : 1;
+                  return (
+                    '<em><b class="' +
+                    (j === 0 ? 'one' : 'two') +
+                    '" style="width:' +
+                    (100 * x) / max +
+                    '%"></b></em><strong>' +
+                    x.toLocaleString('en-US', {
+                      maximumFractionDigits: places,
+                      minimumFractionDigits: places,
+                    }) +
+                    unit +
+                    '</strong>'
+                  );
+                })
+                .join('') +
+              '</div>'
+            );
+          })
+          .join('');
+        $('note').textContent = app
+          ? 'Medians of 10 launches per app on Linux with software rendering. Memory is process-tree PSS one second after the first detected frame. Startup times overlapped.'
+          : 'Medians of 12 runs per path. Each row has its own scale. Lower is better. ' +
+            (worker
+              ? 'Both paths use TypeScript storage and search. Worker time includes process launch and JSON transfer.'
+              : skip
+                ? 'Same release binary, identical package contents. Both paths reread the files.'
+                : 'The storage schemas differ. Total is measured per run and includes all three phases.');
+      }
+      $('mode').onchange = $('count').onchange = draw;
+      const tabs = [...document.querySelectorAll('nav button')];
+      tabs.forEach(
+        (btn, i) =>
+          (btn.onclick = () => {
+            tabs.forEach((other, j) => {
+              other.setAttribute('aria-pressed', String(i === j));
+              $(['lab', 'atlas', 'flights'][j]).hidden = i !== j;
+            });
+          })
+      );
+      draw();
+    </script>
+  </body>
+</html>

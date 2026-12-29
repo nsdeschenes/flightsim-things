@@ -1,0 +1,14 @@
+{
+  "fetch": {"status": "Success"},
+  "origin": {"icao_code": "ksea"},
+  "destination": {"icao_code": "cyul"},
+  "aircraft": {"icaocode": "B738"},
+  "atc": {"callsign": "ASA42"},
+  "general": {
+    "route": "DCT YXC YWG YQT DCT",
+    "initial_altitude": "35000",
+    "route_distance": "2050"
+  },
+  "times": {"est_time_enroute": "04:32:00"},
+  "alternate": [{"icao_code": "CYOW"}]
+}

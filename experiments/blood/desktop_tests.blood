@@ -1,0 +1,126 @@
+namespace dispatch
+
+test "flight status survives a close, reopen and unrelated rescan" {
+    provide { std.sys.MemFs } {
+        let dir = "/profile"
+        let plan = Plan { departure: "ksfo", arrival: "rjtt", callsign: "JL1", aircraft: "B789", route: "DCT 'SEA'" }
+        {
+            let db = open_profile(dir)?
+            defer bsqlite.Database.close(move db)
+            add_flight(mut db, plan.clone())?
+            add_flight(mut db, plan.clone())?
+            set_stage(mut db, 1, .Airborne)?
+            assert (try set_stage(mut db, 999, .Completed)).is_err()
+        }
+        let next = open_profile(dir)?
+        defer bsqlite.Database.close(move next)
+        save_path(mut next, 0, "/packages")?
+        save_scan(mut next, 0, Inventory { root: "/packages" })?
+        let p = load_profile(mut next)?
+        assert p.log.len() == 2 && p.log[0].id == 2
+        assert p.log[1].stage == .Airborne && p.log[1].plan.route == "DCT 'SEA'"
+        assert current(p.log) is .Some(1)
+        set_stage(mut next, 1, .Completed)?
+        let updated = load_profile(mut next)?
+        assert current(updated.log) is .Some(0)
+        assert updated.paths[0] == "/packages" && updated.paths[1] == ""
+    }
+}
+
+test "failed replacement leaves prior scan and separate simulator intact" {
+    provide { std.sys.MemFs } {
+        {
+            let db = open_profile("/db")?
+            defer bsqlite.Database.close(move db)
+            save_scan(mut db, 0, Inventory { root: "/before" })?
+            save_scan(mut db, 1, Inventory { root: "/other" })?
+            let _ = db.exec("BEGIN")?
+            save_scan(mut db, 0, Inventory { root: "/after" })?
+            assert (try db.exec("INSERT INTO scans VALUES (0, 'conflict')")).is_err()
+        }
+        let next = open_profile("/db")?
+        defer bsqlite.Database.close(move next)
+        let p = load_profile(mut next)?
+        assert p.library[0].root == "/before" && p.library[1].root == "/other"
+    }
+}
+
+test "flight import failures preserve a draft and a failed scan preserves the library" {
+    provide { std.sys.MemFs } {
+        let s = Desk { profile: Profile {}, demo: false, points: Map.new() }
+        let db = open_profile("/state")?
+        defer bsqlite.Database.close(move db)
+        let cmds = ui.Cmds.new<Msg>()
+        update(mut s, mut db, .Edit(.Departure, "YUL"), mut cmds)?
+        update(mut s, mut db, .File("/missing.json"), mut cmds)?
+        assert (try update(mut s, mut db, .Import, mut cmds)).is_err()
+        assert s.draft.departure == "YUL"
+        std.sys.Fs.make_dir_all("/packages/aircraft")?
+        std.sys.write_text("/packages/aircraft/manifest.json", "{\"content_type\":\"AIRCRAFT\"}")?
+        update(mut s, mut db, .Path(0, "/packages"), mut cmds)?
+        update(mut s, mut db, .Store(0), mut cmds)?
+        update(mut s, mut db, .Rescan(0), mut cmds)?
+        assert matching(s).len() == 1
+        std.sys.Fs.remove_tree("/packages")?
+        assert (try update(mut s, mut db, .Rescan(0), mut cmds)).is_err()
+        assert matching(s).len() == 1
+        update(mut s, mut db, .Path(0, "/other"), mut cmds)?
+        update(mut s, mut db, .Store(0), mut cmds)?
+        assert matching(s).is_empty()
+    }
+}
+
+test "atlas centers across the date line and groups duplicate installations" {
+    let c = Chart { w: 800.0, h: 400.0, center: Geo { lon: 175.0, lat: 0.0 }, scale: 2.0 }
+    let (x, y) = project(c, Geo { lon: -175.0, lat: 5.0 })
+    assert x == 420.0 && y == 190.0
+    let a = Addon { folder: "ksea", path: "/demo/ksea", title: "Seattle", creator: "", version: "", content: "SCENERY",
+        airports: [Airport { key: "xml", icao: "KSEA", iata: "SEA" }] }
+    let inv = Inventory { root: "/demo", addons: [move a] }
+    let p = Profile { paths: ["/demo", "/demo"], library: [inv.clone(), move inv] }
+    let s = Desk { profile: move p, demo: true, points: Map.new() }
+    index_library(mut s)
+    s.query = "sea"
+    assert codes(s).len() == 1 && matching(s).len() == 2
+    s.sim = 1
+    assert matching(s).len() == 1
+    s.kind = "Livery"
+    assert matching(s).len() == 0
+}
+
+test "pick the closest visible airport and measure across the date line" {
+    let c = Chart { w: 800.0, h: 400.0, center: Geo { lon: 180.0, lat: 0.0 }, scale: 2.0 }
+    let a = Geo { lat: 0.0, lon: 179.0 }
+    let b = Geo { lat: 0.0, lon: -179.0 }
+    let s = Desk { profile: Profile {}, demo: false, points: Map.new() }
+    s.points.insert("AAA", a)
+    s.points.insert("BBB", b)
+    let ids: Vec<str> = ["AAA", "BBB"]
+    assert (nearest(s, ids, c, 402.0, 200.0) ?? "") == "BBB"
+    assert nearest(s, ids, c, 402.0, 230.0).is_none()
+    assert direct_nm(a, b) == 120
+}
+
+test "an unchanged scan avoids replacement while changed metadata and warnings persist" {
+    provide { std.sys.MemFs } {
+        let db = open_profile("/changes")?
+        defer bsqlite.Database.close(move db)
+        std.sys.Fs.make_dir_all("/sim/example")?
+        let file = "/sim/example/manifest.json"
+        std.sys.write_text(file, "{}")?
+        let first = scan("/sim", true)?
+        assert replace_changed(mut db, 1, first, Inventory {})?
+        let saved = load_profile(mut db)?
+        let second = scan("/sim", true)?
+        assert !replace_changed(mut db, 1, second, saved.library[1])?
+        std.sys.write_text(file, "{\"title\":\"Replacement\"}")?
+        let changed = scan("/sim", true)?
+        assert replace_changed(mut db, 1, changed, saved.library[1])?
+        let updated = load_profile(mut db)?
+        assert updated.library[1].addons[0].title == "Replacement"
+        changed.warnings.push("Incomplete")
+        assert replace_changed(mut db, 1, changed, updated.library[1])?
+        let final_profile = load_profile(mut db)?
+        assert final_profile.library[1].warnings.len() == 1
+    }
+}

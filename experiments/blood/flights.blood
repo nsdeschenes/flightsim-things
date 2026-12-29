@@ -1,0 +1,178 @@
+namespace dispatch
+
+struct Problem { message: str }
+
+fn upper(s: str) -> str { std.text.ascii_upper_str(s.trim()) }
+fn lower(s: str) -> str { std.text.lower(s) }
+
+fn code(s: str, min: u64, max: u64, hyphens: bool = false) -> bool {
+    if s.len() < min || s.len() > max { return false }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if !std.text.is_ascii_alnum(b) && !(hyphens && i > 0 && b == '-') { return false }
+    }
+    true
+}
+
+@derive(std.Json)
+struct Plan {
+    departure: str = ""
+    arrival: str = ""
+    aircraft: str = ""
+    callsign: str = ""
+    route: str = ""
+    alternate: str = ""
+    altitude: Option<u64> = .None
+    distance: Option<u64> = .None
+    duration: Option<u64> = .None
+}
+
+fn normalize(mut p: Plan, preview: bool = false) fails { Problem } {
+    p.departure = upper(p.departure)
+    p.arrival = upper(p.arrival)
+    p.aircraft = upper(p.aircraft)
+    p.callsign = upper(p.callsign)
+    // Free text can use local place names. Simple Unicode casing alone
+    // does not expand German sharp S. Airport IDs stay ASCII-only.
+    p.route = std.text.upper(p.route.trim().replace("ß", "SS"))
+    p.alternate = upper(p.alternate)
+    if !code(p.departure, 3, 8) || !code(p.arrival, 3, 8) {
+        fail Problem { message: "Use 3 to 8 letters or digits for each airport." }
+    }
+    if !code(p.aircraft, 2, 4) { fail Problem { message: "Use a 2 to 4 character aircraft code." } }
+    if !(preview && p.callsign.is_empty()) && !code(p.callsign, 1, 12, true) {
+        fail Problem { message: "Use 1 to 12 letters, digits or hyphens for the call sign. Start with a letter or digit." }
+    }
+    if p.route.len() > 4096 && std.utf16.utf8_to_utf16(p.route).len() > 4096 {
+        fail Problem { message: "Use up to 4096 characters for the route." }
+    }
+    if !p.alternate.is_empty() && !code(p.alternate, 3, 8) {
+        fail Problem { message: "Invalid alternate airport." }
+    }
+    if (p.altitude ?? 0) > 100000 || (p.distance ?? 0) > 50000 || (p.duration ?? 0) > 604800 {
+        fail Problem { message: "Invalid flight plan estimate." }
+    }
+}
+
+@derive(Copy, Eq)
+enum Field { Departure, Arrival, Aircraft, Callsign, Route }
+
+fn edit(mut p: Plan, field: Field, move value: str) {
+    match field {
+        .Departure => p.departure = move value
+        .Arrival => p.arrival = move value
+        .Aircraft => p.aircraft = move value
+        .Callsign => { p.callsign = move value; return }
+        .Route => p.route = move value
+    }
+    p.alternate = ""
+    p.altitude = .None
+    p.distance = .None
+    p.duration = .None
+}
+
+fn text(obj: std.json.Value, key: str) -> str {
+    let .Some(v) = obj.get_view(key) else { return "" }
+    (v.as_str() ?? "").trim()
+}
+
+fn scalar(obj: std.json.Value, key: str) -> str {
+    let .Some(v) = obj.get_view(key) else { return "" }
+    if v.is_number() { v.encode() } else { text(obj, key) }
+}
+
+fn number(s: str) -> u64 fails { Problem } {
+    std.num.parse_u64(s) catch { _ => fail Problem { message: "Expected a non-negative whole number." } }
+}
+
+fn estimate(s: str, clock: bool = false) -> Option<u64> fails { Problem } {
+    if s.is_empty() { return .None }
+    if clock && s.contains(":") {
+        let parts = s.split(":")
+        if parts.len() == 3 && parts[1].len() == 2 && parts[2].len() == 2 {
+            let h = number(parts[0])?
+            let m = number(parts[1])?
+            let sec = number(parts[2])?
+            if h <= 168 && m < 60 && sec < 60 { return .Some(h * 3600 + m * 60 + sec) }
+        }
+        fail Problem { message: "Invalid SimBrief duration." }
+    }
+    // Providers also emit numeric strings in decimal and scientific notation.
+    // Check the largest allowed field before converting to an unsigned integer.
+    let n = std.num.parse_f64(s) catch { _ => fail Problem { message: "Invalid SimBrief estimate." } }
+    if !n.is_finite() || n < 0.0 || n > 604800.0 || n.trunc() != n {
+        fail Problem { message: "Invalid SimBrief estimate." }
+    }
+    .Some(n.to_u64())
+}
+
+fn section(obj: std.json.Value, key: str) -> std.json.Value fails { Problem } {
+    let v = obj.get(key) ?? std.json.Value.Null
+    if obj.get_view(key).is_some() && !v.is_object() {
+        fail Problem { message: "Invalid SimBrief section $key." }
+    }
+    move v
+}
+
+fn simbrief(raw: str) -> Plan fails { Problem } {
+    let obj = std.json.Value.parse(raw) catch { _ => fail Problem { message: "Expected SimBrief JSON." } }
+    let fetch = section(obj, "fetch")?
+    if fetch.get_view("status") is .Some(status) {
+        let empty = status.is_null() || status.as_bool() is .Some(false) || (status.as_f64() ?? 1.0) == 0.0
+        let ok = status.is_str() && ((status.as_str() ?? "") == "Success" || (status.as_str() ?? "").is_empty())
+        if !empty && !ok { fail Problem { message: "SimBrief could not load the plan." } }
+    }
+    let aircraft = section(obj, "aircraft")?
+    let general = section(obj, "general")?
+    let alt = obj.get("alternate") ?? std.json.Value.Null
+    if alt.is_array() {
+        for i in 0..alt.len() {
+            if !(alt.at(i) ?? std.json.Value.Null).is_object() { fail Problem { message: "Invalid alternate." } }
+        }
+        alt = alt.at(0) ?? std.json.Value.Null
+    }
+    if !alt.is_object() && !alt.is_null() { fail Problem { message: "Invalid alternate." } }
+    let p = Plan {
+        departure: scalar(section(obj, "origin")?, "icao_code")
+        arrival: scalar(section(obj, "destination")?, "icao_code")
+        aircraft: scalar(aircraft, "icaocode")
+        callsign: scalar(section(obj, "atc")?, "callsign")
+        route: scalar(general, "route")
+        alternate: scalar(alt, "icao_code")
+        altitude: estimate(scalar(general, "initial_altitude"))?
+        distance: estimate(scalar(general, "route_distance"))?
+        duration: estimate(scalar(section(obj, "times")?, "est_time_enroute"), true)?
+    }
+    if p.aircraft.is_empty() { p.aircraft = scalar(aircraft, "icao_code") }
+    if p.callsign.is_empty() {
+        let n = scalar(general, "flight_number")
+        if n.is_empty() { p.callsign = scalar(aircraft, "reg") }
+        else { p.callsign = scalar(general, "icao_airline"); p.callsign.push(n) }
+    }
+    normalize(mut p, true)?
+    move p
+}
+
+@derive(Copy, Eq)
+enum Stage { Planned, Airborne, Completed }
+
+fn label(stage: Stage) -> str {
+    match stage {
+        .Planned => "Planned"
+        .Airborne => "In flight"
+        .Completed => "Completed"
+    }
+}
+
+struct Flight {
+    id: i64
+    stage: Stage
+    plan: Plan
+}
+
+fn current(log: Vec<Flight>) -> Option<u64> {
+    for stage in [Stage.Airborne, Stage.Planned, Stage.Completed] {
+        for i in 0..log.len() { if log[i].stage == stage { return .Some(i) } }
+    }
+    .None
+}

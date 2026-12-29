@@ -1,0 +1,179 @@
+namespace dispatch
+
+@derive(std.Json, Eq)
+struct Airport {
+    key: str
+    icao: str
+    iata: str = ""
+    name: str = ""
+}
+
+fn read_file(path: str) -> std.bytes.Bytes needs { std.sys.Fs } fails { Problem } {
+    std.sys.Fs.read_regular_bounded(path, 16777216) catch {
+        _ => fail Problem { message: "Cannot read $path (16 MiB limit)." }
+    }
+}
+
+fn json_file(path: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let raw = read_file(path)?
+    parse_file(raw, path)?
+}
+
+fn parse_file(raw: std.bytes.Bytes, path: str) -> std.json.Value fails { Problem } {
+    let bytes = raw.view_of()
+    let start: u64 = if bytes.len() >= 3 && bytes[0] == 239 && bytes[1] == 187 && bytes[2] == 191 { 3 } else { 0 }
+    std.json.Value.parse_bytes(bytes[start..bytes.len()]) catch {
+        _ => fail Problem { message: "Invalid JSON in $path." }
+    }
+}
+
+fn bad_xml() -> Problem { Problem { message: "Invalid airport XML." } }
+
+fn xml_source(bytes: [u8]) -> str fails { Problem } {
+    if bytes.len() >= 2 {
+        let le = bytes[0] == 255 && bytes[1] == 254
+        if le || (bytes[0] == 254 && bytes[1] == 255) {
+            if bytes.len() % 2 != 0 { fail bad_xml() }
+            let units: Vec<u16> = []
+            for i in 1..(bytes.len() / 2) {
+                let a = bytes[2 * i].to_u16()
+                let b = bytes[2 * i + 1].to_u16()
+                units.push(if le { a + b * 256 } else { b + a * 256 })
+            }
+            return std.utf16.utf16_to_utf8_strict(units.view_of()) catch { _ => fail bad_xml() }
+        }
+    }
+    let s = std.text.from_utf8_slice(bytes) catch { _ => fail bad_xml() }
+    std.text.strip_prefix(s, "\u{feff}") ?? s
+}
+
+fn attr(token: xml.Token, bytes: [u8], key: str) -> str {
+    let .Some(a) = token.attr_qualified(bytes, key) else { return "" }
+    a.value(bytes).trim()
+}
+
+// xml.Scanner emits tokens. Enforce a single well-nested document before accepting
+// any observations, including a code inferred from a services.xml path.
+fn xml_airports(raw: [u8], key: str, service: str) -> Vec<Airport> fails { Problem } {
+    let s = xml.Scanner.new()
+    let source = xml_source(raw)?
+    s.try_push(source) catch { _ => fail bad_xml() }
+    s.finish()
+    let stack: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    let out: Vec<Airport> = []
+    let root = false
+    loop {
+        let step = s.next() catch { _ => fail bad_xml() }
+        let .Token { token } = step else { break }
+        let buf_view = s.buffer()
+        match token.kind {
+            .Declaration => fail bad_xml()
+            .StartTag | .EmptyTag => {
+                let tag = std.text.from_utf8_slice(token.qualified(buf_view)) ?? ""
+                if stack.is_empty() {
+                    if root { fail bad_xml() }
+                    root = true
+                }
+                if service.is_empty() && stack.len() == 1 && stack[0] == "FSData" && tag == "Airport" {
+                    let id = upper(attr(token, buf_view, "ident"))
+                    let iata = upper(attr(token, buf_view, "iata"))
+                    if !code(id, 3, 8) || (!iata.is_empty() && iata.len() != 3) { fail bad_xml() }
+                    for i in 0..iata.len() { if !std.text.is_ascii_alpha(iata.byte(i)) { fail bad_xml() } }
+                    if !seen.insert(id.clone()) { fail Problem { message: "Duplicate airport $id." } }
+                    out.push(Airport { key: "$key#airport:$id", icao: move id, iata: move iata, name: attr(token, buf_view, "name") })
+                }
+                if token.kind is .StartTag { stack.push(move tag) }
+            }
+            .EndTag => {
+                let tag = std.text.from_utf8_slice(token.qualified(buf_view)) ?? ""
+                if stack.is_empty() || (stack.pop() ?? "") != tag { fail bad_xml() }
+            }
+            .Text => {
+                if stack.is_empty() && !(std.text.from_utf8_slice(token.content(buf_view)) ?? "").trim().is_empty() {
+                    fail bad_xml()
+                }
+            }
+            .Cdata => { if stack.is_empty() { fail bad_xml() } }
+            .Comment | .Pi => {}
+        }
+    }
+    if !root || !stack.is_empty() { fail bad_xml() }
+    move out
+}
+
+fn bad_path() -> Problem { Problem { message: "Airport metadata must stay inside its package." } }
+
+fn layout_path(path: str) -> str fails { Problem } {
+    let p = path.replace("\\", "/")
+    if p.is_empty() || p.starts_with("/") || p.contains("\0") || p.contains(":") { fail bad_path() }
+    let parts: Vec<str> = []
+    for part in p.split("/") {
+        if part == ".." { fail bad_path() }
+        if part != "." && !part.is_empty() { parts.push(part.clone()) }
+    }
+    std.text.join(parts, "/")
+}
+
+fn contained(root: str, path: str) -> str needs { std.sys.Fs } fails { Problem } {
+    let file = std.sys.Fs.resolve(std.path.join(root, path)) catch {
+        _ => fail Problem { message: "Missing $path." }
+    }
+    let rel = std.path.relative(root, file)
+    if rel == ".." || rel.starts_with("../") || rel.starts_with("..\\") || std.path.is_abs(rel) {
+        fail bad_path()
+    }
+    move file
+}
+
+fn inferred_code(folder: str) -> str {
+    let parts = lower(folder).split("-")
+    for p in parts { if !code(p, 1, std.u64.MAX) { return "" } }
+    let result = ""
+    for i in 1..parts.len() {
+        if parts[i] == "airport" && i + 2 < parts.len() && parts[i + 1].len() == 4 {
+            result = upper(parts[i + 1])
+        }
+    }
+    move result
+}
+
+fn discover(path: str, folder: str) -> Vec<Airport> needs { std.sys.Fs } fails { Problem } {
+    let root = std.sys.Fs.resolve(path) catch { _ => fail bad_path() }
+    let layout = json_file(contained(root, "layout.json")?)?
+    let content = layout.get("content") ?? std.json.Value.Null
+    if !content.is_array() { fail Problem { message: "Expected a layout content array." } }
+    let seen: Set<str> = Set.new()
+    let out: Vec<Airport> = []
+    let compiled = false
+    for i in 0..content.len() {
+        let .Some(item) = content.at_view(i) else { fail bad_path() }
+        let rel = layout_path((item.get("path") ?? std.json.Value.Null).as_str() ?? "")?
+        let key = lower(rel)
+        if key.ends_with(".bgl") { compiled = true }
+        if !key.ends_with(".xml") && !key.ends_with("services.spb") { continue }
+        let parts = key.split("/")
+        let n = parts.len()
+        if n >= 5 && parts[0] == "simobjects" && (parts[3] == "model" || parts[3].starts_with("model.")) { continue }
+        let service = ""
+        if n >= 3 && parts[n - 3] == "airportservices" && code(parts[n - 2], 3, 8)
+            && (parts[n - 1] == "services.xml" || parts[n - 1] == "services.spb") {
+            service = upper(parts[n - 2])
+        }
+        if !key.ends_with(".xml") && service.is_empty() { continue }
+        if !seen.insert(key.clone()) { fail Problem { message: "Duplicate layout path $rel." } }
+        let file = contained(root, rel)?
+        if service == "SHARED" { service = "" }
+        if key.ends_with(".xml") {
+            let bytes = read_file(file)?
+            let found = xml_airports(bytes.view_of(), key, service)?
+            for a in found { out.push(a.clone()) }
+        }
+        if !service.is_empty() { out.push(Airport { key: move key, icao: move service }) }
+    }
+    if out.is_empty() && compiled {
+        let id = inferred_code(folder)
+        if !id.is_empty() { out.push(Airport { key: "#package-name-airport", icao: move id }) }
+    }
+    move out
+}

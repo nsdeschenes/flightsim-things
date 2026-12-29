@@ -1,0 +1,51 @@
+namespace dispatch
+
+@derive(Copy, Eq)
+enum WriteMode { Always, IfChanged }
+
+@derive(Copy, std.Json)
+struct Sample {
+    scan_ns: u64
+    write_read_ns: u64
+    filter_ns: u64
+    packages: u64
+    airports: u64
+    warnings: u64
+    hits: u64
+    written: bool
+}
+
+fn measure(dir: str, modern: bool, path: str, rounds: u64, mode: WriteMode) needs { std.sys.Fs, std.sys.Stdio } fails { Problem } {
+    if std.sys.Fs.exists(std.path.join(dir, "dispatch-v1.sqlite")) ?? true {
+        fail Problem { message: "Use a fresh benchmark directory." }
+    }
+    let db = open_profile(dir)?
+    defer bsqlite.Database.close(move db)
+    let sim: u64 = if modern { 1 } else { 0 }
+    save_path(mut db, sim, path)?
+    for i in 0..rounds {
+        let start = std.perf.now_ns()
+        let inv = scan(path, modern)?
+        let scanned = std.perf.now_ns()
+        let prior = load_profile(mut db)?
+        reconcile(mut inv, prior.library[sim])
+        let written = true
+        if mode == .IfChanged { written = replace_changed(mut db, sim, inv, prior.library[sim])? }
+        else { save_scan(mut db, sim, inv)? }
+        let p = load_profile(mut db)?
+        let read = std.perf.now_ns()
+        let desk = Desk { points: Map.new(), profile: move p, demo: false }
+        index_library(mut desk)
+        let hits: u64 = 0
+        for query in ["demo", "ks", "montreal", "livery", "aircraft", "absent"] {
+            desk.query = query.clone()
+            hits += matching(desk).len()
+        }
+        let end = std.perf.now_ns()
+        print_line(std.json.encode(Sample {
+            scan_ns: scanned - start, write_read_ns: read - scanned, filter_ns: end - read
+            packages: desk.rows.len(), airports: airport_count(desk.profile.library[sim])
+            warnings: inv.warnings.len(), hits, written
+        }))?
+    }
+}

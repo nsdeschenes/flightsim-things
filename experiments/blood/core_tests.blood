@@ -1,0 +1,97 @@
+namespace dispatch
+
+test "ICAO codes accept exactly three to eight ASCII letters or digits" (seed: u64) {
+    let s = ""
+    for i in 0..12u64 {
+        assert code(s, 3, 8) == (i >= 3 && i <= 8)
+        assert !code("$s-", 3, 8)
+        s.push(if (i + seed % 3) % 2 == 1 { "x" } else { "7" })
+    }
+    assert !code("DÜS", 3, 8)
+}
+
+test "plan edits drop stale estimates except for call sign" {
+    let p = Plan { departure: " ksea ", arrival: "cyul", aircraft: "b738", callsign: " n-42 ",
+        route: " dct ", alternate: "cyow", duration: .Some(90), altitude: .Some(32000), distance: .Some(1960) }
+    normalize(mut p)?
+    assert p.departure == "KSEA" && p.callsign == "N-42" && p.route == "DCT"
+    edit(mut p, .Callsign, "AC03")
+    assert p.duration is .Some(90)
+    edit(mut p, .Arrival, "RJTT")
+    assert p.duration.is_none() && p.altitude.is_none() && p.distance.is_none() && p.alternate == ""
+}
+
+test "the preview alone allows a blank call sign" {
+    let p = Plan { departure: "KSFO", arrival: "RJTT", aircraft: "A359" }
+    normalize(mut p, true)?
+    assert (try normalize(mut p)).is_err()
+    p.callsign = "UAL1"
+    p.duration = .Some(604801)
+    assert (try normalize(mut p)).is_err()
+    assert (try estimate("999999999999999999:01:01", true)).is_err()
+}
+
+test "reject drive letters and traversal even with mixed separators" {
+    for s in ["../foo", "a/..\\b", "C:\\test", "/absolute", "\\\\host\\share", "bad\0file"] {
+        assert (try layout_path(s)).is_err()
+    }
+    assert layout_path("scenery\\.\\region//airports.xml")? == "scenery/region/airports.xml"
+}
+
+test "XML discovery accepts direct children only and rejects a broken tail" {
+    let airport = "<Airport ident=\"KSEA\" name=\"A &amp; B\"/>"
+    let valid = "<FSData><Other>$airport</Other>$airport</FSData>"
+    let found = xml_airports(valid, "a.xml", "")?
+    assert found.len() == 1 && found[0].name == "A & B"
+    assert (try xml_airports("$valid<FSData/>", "a.xml", "")).is_err()
+    assert (try xml_airports("<FSData>$airport$airport</FSData>", "a.xml", "")).is_err()
+    assert (try xml_airports("<!DOCTYPE FSData>$valid", "a.xml", "")).is_err()
+}
+
+test "an incomplete rescan retains only observations at the exact installation path" {
+    let a = Addon { folder: "air", path: "/one/air", title: "Example", creator: "", version: "", content: "SCENERY" }
+    let prior = a.clone()
+    prior.airports.push(Airport { key: "k", icao: "KSEA" })
+    let old = Inventory { addons: [move prior] }
+    let fresh = Inventory { addons: [a.clone()] }
+    reconcile(mut fresh, old)
+    assert airport_count(fresh) == 0
+    fresh.addons[0].incomplete = true
+    reconcile(mut fresh, old)
+    assert airport_count(fresh) == 1
+    fresh.addons[0].airports.clear()
+    fresh.addons[0].path = "/two/air"
+    reconcile(mut fresh, old)
+    assert airport_count(fresh) == 0
+}
+
+test "community priority and removal are deterministic without touching the host" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/Packages/Official2024/Steam/test")?
+        std.sys.Fs.make_dir_all("/Packages/Community2024/TEST")?
+        std.sys.write_text("/Packages/Official2024/Steam/test/manifest.json", "{}")?
+        std.sys.write_text("/Packages/Community2024/TEST/manifest.json", "{\"title\":\"User\"}")?
+        let a = scan("/Packages/Community2024", true)?
+        assert a.addons.len() == 1 && a.addons[0].title == "User"
+        std.sys.Fs.remove("/Packages/Community2024/TEST/manifest.json")?
+        let b = scan("/Packages", true)?
+        assert b.addons.len() == 1 && b.addons[0].title == "test" && b.warnings.len() == 1
+    }
+}
+
+test "worker includes original text only for accepted manifests" {
+    provide { std.sys.MemFs } {
+        let dir = "/inventory"
+        std.sys.Fs.make_dir_all("/inventory/bad")?
+        std.sys.Fs.make_dir_all("/inventory/good")?
+        std.sys.write_text("/inventory/bad/manifest.json", "[]")?
+        let original = "\u{feff} { \"title\": \"My plane\", \"extra\": 1 }\n"
+        std.sys.write_text("/inventory/good/manifest.json", original)?
+        let manifests: Vec<str> = []
+        let inv = scan_packages(dir, true, .Capture, mut manifests)?
+        assert inv.addons.len() == 1 && inv.warnings.len() == 1
+        assert inv.addons[0].title == "My plane"
+        assert manifests.len() == 1 && manifests[0] == original
+        assert inv == scan(dir, true)?
+    }
+}
