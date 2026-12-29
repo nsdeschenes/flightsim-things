@@ -68,7 +68,7 @@ export function SimulatorSettings({inventory}: {inventory: SimulatorInventory}) 
 
   return (
     <Section aria-label={label}>
-      <Heading>{label}</Heading>
+      <Heading as="h3">{label}</Heading>
       <form {...formProps(form)}>
         <form.Field
           name="communityPath"

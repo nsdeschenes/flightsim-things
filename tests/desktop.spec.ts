@@ -222,8 +222,12 @@ test('desktop scans and persists simulator inventories through the isolated prel
       await expect(msfs2020.getByText('Scan complete. Found 1 addon.')).toBeVisible();
       await msfs2020.getByRole('button', {name: 'Scan warnings (1)'}).click();
       await expect(msfs2020.getByRole('listitem')).toContainText('broken-addon');
-      await expectInventoryCell(page, 'Desktop Aircraft Desktop Test');
-      await expectInventoryCell(page, 'sample-addon');
+      await expectInventoryCell(page, 'Desktop Aircraft');
+      await page.getByRole('link', {name: 'Library', exact: true}).click();
+      const inspection = page.getByRole('region', {name: 'Package details'});
+      await expect(inspection).toContainText('Desktop Test');
+      await expect(inspection).toContainText('sample-addon');
+      await page.getByRole('link', {name: 'Settings', exact: true}).click();
       await msfs2024.getByLabel('Packages or Community folder').fill(packages2024);
       await msfs2024.getByRole('button', {name: 'Save path'}).click();
       await msfs2024.getByRole('button', {name: 'Scan addons'}).click();
@@ -247,9 +251,14 @@ test('desktop scans and persists simulator inventories through the isolated prel
       ).toHaveCSS('font-family', /^"?DM Sans Variable"?,/);
       await expect(
         page
-          .getByRole('table', {name: 'MSFS 2024 Add-ons (3)'})
+          .getByRole('table', {name: 'Add-ons (4)'})
           .locator('tbody tr td:first-child button')
-      ).toHaveText(['Alpha scenery', 'Desktop Airport', 'Zulu scenery']);
+      ).toHaveText([
+        'Alpha scenery',
+        'Desktop Aircraft',
+        'Desktop Airport',
+        'Zulu scenery',
+      ]);
       await page.getByRole('link', {name: 'Scenery', exact: true}).click();
       await expect(
         page.getByRole('cell', {name: 'Desktop Aircraft', exact: true})
@@ -761,31 +770,32 @@ test('library filters scanned packages and links the chosen installation to scen
     await expect(page.getByRole('link', {name: 'Plan a flight'})).toBeVisible();
     await expect(page.getByRole('link', {name: 'Open Settings'})).toBeVisible();
     await scanDemoPackages(page);
-    await expect(page.getByRole('table')).toHaveCount(2);
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(13);
     await page.keyboard.press('/');
     const search = page.getByRole('searchbox', {name: 'Search add-ons'});
     await expect(search).toBeFocused();
     await search.fill('ksea');
     await expect(page.getByRole('button', {name: /Demo Seattle/})).toHaveCount(2);
-    await page.getByRole('combobox', {name: 'Simulator'}).click();
-    await page.getByRole('option', {name: 'MSFS 2024'}).click();
-    await expect(page.getByRole('table')).toHaveCount(1);
-    await page.getByRole('combobox', {name: 'Add-on type'}).click();
-    await page.getByRole('option', {name: 'Aircraft'}).click();
+    const details = page.getByRole('region', {name: 'Package details'});
+    await page.getByRole('radio', {name: 'MSFS 2024'}).click();
+    await expect(page.getByRole('button', {name: /Demo Seattle/})).toHaveCount(1);
+    await expect(details).toContainText('MSFS 2024');
+    await page.getByRole('radio', {name: 'Aircraft'}).click();
+    await expect(details).toHaveCount(0);
     await expect(page.getByText('No matching add-ons.')).toBeVisible();
     await page.getByRole('button', {name: 'Clear filters'}).click();
-    const table = page.getByRole('table', {name: 'MSFS 2024 Add-ons (6)'});
+    const table = page.getByRole('table', {name: 'Add-ons (6)'});
     await table.getByRole('button', {name: 'Name', exact: true}).click();
     await expect(table.locator('tbody tr').first()).toContainText(
       'Demo Tokyo Haneda Airport'
     );
     const airport = table.getByRole('button', {name: /Demo Seattle/});
     await airport.click();
-    const details = page.getByRole('dialog');
+    await expect(airport).toHaveAttribute('aria-pressed', 'true');
     await expect(details).toContainText('2.0.0');
     await expect(details).toContainText('demo-airport-ksea-seattle');
-    await page.keyboard.press('Escape');
-    await expect(airport).toBeFocused();
+    await table.getByRole('button', {name: /Demo Tokyo/}).press('Enter');
+    await expect(details).toContainText('Demo Tokyo');
     await airport.press('Enter');
     await details.getByRole('link', {name: 'View KSEA in Scenery'}).click();
     await expect(page.getByRole('heading', {name: /Scenery.*KSEA/})).toBeVisible();

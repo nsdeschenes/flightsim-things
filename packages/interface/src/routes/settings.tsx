@@ -35,19 +35,30 @@ function Settings() {
   return (
     <>
       <Heading>Settings</Heading>
-      <KeySettings provider="OpenAIP" />
-      <KeySettings provider="OpenAI" />
-      {inventories.isError && (
-        <p role="alert" {...stylex.props(feedbackStyles.alert)}>
-          Could not load addon library.
-        </p>
-      )}
-      {inventories.data?.map(inventory => (
-        <SimulatorSettings key={inventory.simulator} inventory={inventory} />
-      ))}
+      <div {...stylex.props(styles.settings)}>
+        {inventories.isError && (
+          <p role="alert" {...stylex.props(feedbackStyles.alert)}>
+            Could not load addon library.
+          </p>
+        )}
+        {inventories.data?.map(inventory => (
+          <SimulatorSettings key={inventory.simulator} inventory={inventory} />
+        ))}
+        <KeySettings provider="OpenAIP" />
+        <KeySettings provider="OpenAI" />
+      </div>
     </>
   );
 }
+
+const styles = stylex.create({
+  settings: {
+    display: 'grid',
+    gap: 16,
+    alignItems: 'start',
+    gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%, 480px),1fr))',
+  },
+});
 
 type KeyAction = 'save' | 'remove';
 type KeyMutation = UseMutationResult<ApiKeyStatus, Error, KeyAction>;
@@ -79,7 +90,7 @@ function KeySettings({provider}: {provider: ApiKeyProvider}) {
 
   return (
     <Section aria-label={`${provider} settings`}>
-      <Heading>{provider}</Heading>
+      <Heading as="h3">{provider}</Heading>
       <KeyStatus provider={provider} status={status} />
       <form {...formProps(keyForm)}>
         <keyForm.Field

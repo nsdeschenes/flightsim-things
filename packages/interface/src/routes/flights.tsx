@@ -75,11 +75,13 @@ function Flights() {
   return (
     <>
       <Heading>Flights</Heading>
-      <NewFlight airports={airports} />
-      <Section id="flight-log" aria-label="Flight log">
-        <Heading as="h3">Flight log</Heading>
-        {window.desktop && <FlightLog airports={airports} />}
-      </Section>
+      <div {...stylex.props(styles.workspace)}>
+        <NewFlight airports={airports} />
+        <Section id="flight-log" aria-label="Flight log">
+          <Heading as="h3">Flight log</Heading>
+          {window.desktop && <FlightLog airports={airports} />}
+        </Section>
+      </div>
     </>
   );
 }
@@ -131,16 +133,7 @@ function NewFlight({airports}: {airports: FlightAirports}) {
 
   return (
     <Section aria-label="New flight">
-      <SimBriefLookup
-        disabled={disabled}
-        lookup={lookup}
-        onImport={pilot => {
-          save.reset();
-          lookup.mutate(pilot, {
-            onSuccess: plan => form.reset(plan, {keepDefaultValues: true}),
-          });
-        }}
-      />
+      <Heading as="h3">New flight</Heading>
       <form {...formProps(form)} {...stylex.props(styles.draft)}>
         <div {...stylex.props(styles.grid)}>
           {flightFields.map(name => (
@@ -196,6 +189,16 @@ function NewFlight({airports}: {airports: FlightAirports}) {
           }}
         />
       </form>
+      <SimBriefLookup
+        disabled={disabled}
+        lookup={lookup}
+        onImport={pilot => {
+          save.reset();
+          lookup.mutate(pilot, {
+            onSuccess: plan => form.reset(plan, {keepDefaultValues: true}),
+          });
+        }}
+      />
     </Section>
   );
 }
@@ -360,21 +363,25 @@ function LogEntry({flight, airports}: {flight: Flight; airports: FlightAirports}
 }
 
 const styles = stylex.create({
+  workspace: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(330px, 440px) minmax(0, 1fr)',
+    gap: spacing.lg,
+    minHeight: 'calc(100vh - 145px)',
+    '@media (max-width: 900px)': {gridTemplateColumns: 'minmax(0,1fr)', minHeight: 0},
+  },
   notice: {alignSelf: 'center', color: colors.successText},
   draft: {
     display: 'grid',
     gap: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingBottom: spacing.lg,
     marginTop: spacing.xs,
   },
   grid: {
     display: 'grid',
-    gridTemplateColumns: {
-      default: 'repeat(4, minmax(0, 1fr))',
-      '@media (max-width: 880px)': 'repeat(2, minmax(0, 1fr))',
-    },
+    gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
     gap: spacing.md,
   },
   route: {gridColumn: '1 / -1'},

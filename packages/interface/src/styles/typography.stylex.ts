@@ -7,7 +7,7 @@ export const typography = stylex.defineVars({
   small: '13px',
   body: '14px',
   label: '13px',
-  heading: '32px',
+  heading: '26px',
   title: '18px',
   lineHeight: '1.5',
   medium: '600',

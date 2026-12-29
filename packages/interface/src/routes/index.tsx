@@ -1,18 +1,20 @@
 import {formProps} from '../form-props';
 import {Field} from '@base-ui/react/field';
+import {Radio} from '@base-ui/react/radio';
+import {RadioGroup} from '@base-ui/react/radio-group';
 import * as stylex from '@stylexjs/stylex';
 import {useForm, useStore} from '@tanstack/react-form';
 import {useQuery} from '@tanstack/react-query';
 import {createFileRoute, Link} from '@tanstack/react-router';
-import {FolderOpen, ListFilter, Monitor, Search} from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {FolderOpen, Monitor, Search} from 'lucide-react';
+import {useEffect, useMemo, useRef} from 'react';
 import {InventoryTable} from '../components/addon-tables';
 import {Button} from '../components/button';
-import {FieldSelect} from '../components/field-select';
 import {FlightSummary} from '../components/flight-summary';
 import {FormField} from '../components/form-field';
 import {Heading} from '../components/heading';
 import {
+  countLabel,
   prepareInventory,
   simulatorLabel,
   simulatorOptions,
@@ -50,37 +52,42 @@ function canStartSearch(target: EventTarget | null) {
   );
 }
 
-function filterLibrary(
-  inventories: ReturnType<typeof prepareInventory>[],
-  filters: {simulator: string; search: string; type: string},
-  descending: boolean
-) {
-  const simulators = simulatorOptions(inventories);
-  const simulator = Object.hasOwn(simulators, filters.simulator)
-    ? filters.simulator
-    : 'all';
-  const search = filters.search.trim().toLowerCase();
-  const groups = inventories
-    .filter(item => simulator === 'all' || simulator === item.simulator)
-    .map(item => {
-      const rows = item.rows.filter(
-        row =>
-          (filters.type === 'all' || row.type === filters.type) &&
-          row.search.includes(search)
-      );
-      return {...item, rows: descending ? rows.reverse() : rows};
-    });
-  const count = groups.reduce((sum, group) => sum + group.rows.length, 0);
-  const filtered = Boolean(search || filters.type !== 'all');
-
-  return {
-    simulators,
-    simulator,
-    groups: groups.filter(group => !filtered || group.rows.length > 0),
-    count,
-    noMatches: filtered && count === 0,
-    showLabels: groups.length > 1,
-  };
+function FilterOptions({
+  items,
+  name,
+  value,
+  onValueChange,
+  onBlur,
+  label,
+}: {
+  items: Record<string, string>;
+  name: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  onBlur: () => void;
+  label: string;
+}) {
+  return (
+    <RadioGroup
+      aria-label={label}
+      name={name}
+      value={value}
+      onValueChange={onValueChange}
+      onBlur={onBlur}
+      {...stylex.props(styles.filters)}
+    >
+      {Object.entries(items).map(([key, text]) => (
+        <Radio.Root
+          key={key}
+          value={key}
+          aria-label={text}
+          {...stylex.props(styles.option)}
+        >
+          {text}
+        </Radio.Root>
+      ))}
+    </RadioGroup>
+  );
 }
 
 function LibraryNotice({
@@ -118,15 +125,46 @@ function LibraryNotice({
   );
 }
 
+function filterLibrary(
+  inventories: ReturnType<typeof prepareInventory>[],
+  rows: ReturnType<typeof prepareInventory>['rows'],
+  filters: {simulator: string; type: string; search: string}
+) {
+  const simulators = simulatorOptions(inventories);
+  const simulator = Object.hasOwn(simulators, filters.simulator)
+    ? filters.simulator
+    : 'all';
+  const matchesSimulator = (id: string) => simulator === 'all' || simulator === id;
+  const search = filters.search.trim().toLowerCase();
+  const filtered = Boolean(search || filters.type !== 'all');
+  const visible = rows.filter(
+    row =>
+      matchesSimulator(row.addon.simulator) &&
+      (filters.type === 'all' || row.type === filters.type) &&
+      row.search.includes(search)
+  );
+  const empty = inventories.filter(
+    item => !filtered && !item.rows.length && matchesSimulator(item.simulator)
+  );
+  return {simulators, simulator, visible, empty, noMatches: filtered && !visible.length};
+}
+
 function Library() {
   const library = useQuery(desktopQueries.scannedLibrary);
   const inventories = useMemo(
     () => library.data?.map(prepareInventory) ?? [],
     [library.data]
   );
+  const rows = useMemo(
+    () =>
+      inventories
+        .flatMap(item => item.rows)
+        .sort((a, b) => a.addon.name.localeCompare(b.addon.name)),
+    [inventories]
+  );
   const form = useForm({defaultValues: {simulator: 'all', search: '', type: 'all'}});
   const filters = useStore(form.store, state => state.values);
-  const [descending, setDescending] = useState(false);
+
   const input = useRef<HTMLElement>(null);
   useEffect(() => {
     function focusSearch(event: KeyboardEvent) {
@@ -139,20 +177,18 @@ function Library() {
     return () => window.removeEventListener('keydown', focusSearch);
   }, []);
 
-  const {simulators, simulator, groups, count, noMatches, showLabels} = filterLibrary(
+  const {simulators, simulator, visible, empty, noMatches} = filterLibrary(
     inventories,
-    filters,
-    descending
+    rows,
+    filters
   );
-
   return (
-    <form
-      {...formProps(form)}
-
-      {...stylex.props(styles.library)}
-    >
+    <form {...formProps(form)} {...stylex.props(styles.library)}>
       <div {...stylex.props(styles.header)}>
         <h2 {...stylex.props(styles.heading)}>Library</h2>
+        <span aria-live="polite" {...stylex.props(styles.count)}>
+          {countLabel(visible.length, 'package')}
+        </span>
         <form.Field name="simulator">
           {field => {
             if (!inventories.length) {
@@ -168,8 +204,8 @@ function Library() {
             }
             return (
               <FormField field={field} label="Simulator" hideLabel>
-                <FieldSelect
-                  icon={<Monitor size={16} aria-hidden />}
+                <FilterOptions
+                  label="Simulator"
                   items={simulators}
                   name={field.name}
                   value={simulator}
@@ -181,7 +217,7 @@ function Library() {
           }}
         </form.Field>
       </div>
-      <FlightSummary />
+
       <LibraryNotice
         isError={library.isError}
         isLoading={library.isLoading}
@@ -191,12 +227,6 @@ function Library() {
       {inventories.length > 0 && (
         <div>
           <div {...stylex.props(styles.toolbar)}>
-            <h3 {...stylex.props(styles.title)}>
-              Add-ons{' '}
-              <span aria-live="polite" {...stylex.props(styles.count)}>
-                {count}
-              </span>
-            </h3>
             <form.Field name="search">
               {field => (
                 <FormField
@@ -227,8 +257,8 @@ function Library() {
             <form.Field name="type">
               {field => (
                 <FormField field={field} label="Add-on type" hideLabel>
-                  <FieldSelect
-                    icon={<ListFilter size={17} aria-hidden />}
+                  <FilterOptions
+                    label="Add-on type"
                     items={typeItems}
                     name={field.name}
                     value={field.state.value}
@@ -239,6 +269,16 @@ function Library() {
               )}
             </form.Field>
           </div>
+          {empty.map(item => (
+            <section
+              key={item.simulator}
+              aria-label={simulatorLabel(item.simulator)}
+              {...stylex.props(styles.empty)}
+            >
+              <Heading as="h3">{simulatorLabel(item.simulator)}</Heading>
+              <p>No add-ons found in the last scan.</p>
+            </section>
+          ))}
           {noMatches && (
             <div {...stylex.props(styles.empty)}>
               No matching add-ons.
@@ -253,42 +293,20 @@ function Library() {
               </Button>
             </div>
           )}
-          {groups.map(group => {
-            const label = simulatorLabel(group.simulator);
-            return (
-              <section
-                key={group.simulator}
-                aria-label={label}
-                {...stylex.props(styles.group)}
-              >
-                {showLabels && <h4 {...stylex.props(styles.groupLabel)}>{label}</h4>}
-                {group.rows.length ? (
-                  <InventoryTable
-                    label={label}
-                    rows={group.rows}
-                    descending={descending}
-                    onSort={() => setDescending(value => !value)}
-                  />
-                ) : (
-                  <p {...stylex.props(styles.empty)}>
-                    No add-ons found in the last scan.
-                  </p>
-                )}
-              </section>
-            );
-          })}
+          <InventoryTable rows={visible} />
         </div>
       )}
+      <FlightSummary />
     </form>
   );
 }
 
 const styles = stylex.create({
-  library: {display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: spacing.xl},
+  library: {display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: spacing.lg},
   header: {
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'space-between',
+
     gap: spacing.sm,
     flexWrap: 'wrap',
   },
@@ -313,31 +331,30 @@ const styles = stylex.create({
     marginTop: spacing.xs,
     marginBottom: spacing.lg,
   },
-  title: {
-    fontSize: 23,
-    letterSpacing: '-0.035em',
+  count: {fontSize: typography.small, color: colors.textMuted, marginRight: 'auto'},
+  filters: {display: 'flex', flexWrap: 'wrap', gap: spacing.xs},
+  option: {
+    cursor: 'pointer',
+    paddingBlock: 7,
+    paddingInline: spacing.md,
     fontWeight: typography.bold,
-    marginRight: 'auto',
-    '@media (max-width: 650px)': {flexBasis: '100%'},
-  },
-  count: {
-    display: 'inline-block',
-    verticalAlign: 'middle',
-    fontSize: typography.small,
-    fontWeight: typography.medium,
-    backgroundColor: colors.selected,
-    color: colors.onSelected,
-    paddingInline: spacing.sm,
-    paddingBlock: 2,
-    borderRadius: 6,
-    letterSpacing: 0,
-    marginLeft: spacing.xs,
+    borderRadius: radii.control,
+    color: {
+      default: colors.textMuted,
+      ':hover': colors.text,
+      ':is([data-checked])': colors.onSelected,
+    },
+    backgroundColor: {
+      default: colors.transparent,
+      ':hover': colors.surface,
+      ':is([data-checked])': colors.selected,
+    },
   },
   search: {
     display: 'flex',
     alignItems: 'center',
     gap: spacing.sm,
-    width: 'clamp(210px, 19vw, 315px)',
+    flex: '1 1 220px',
     height: 40,
     paddingInline: spacing.md,
     backgroundColor: colors.surface,
@@ -376,11 +393,5 @@ const styles = stylex.create({
     borderColor: colors.border,
     borderRadius: radii.panel,
     padding: spacing.page,
-  },
-  group: {marginTop: spacing.lg},
-  groupLabel: {
-    marginBottom: spacing.sm,
-    color: colors.textMuted,
-    fontWeight: typography.medium,
   },
 });

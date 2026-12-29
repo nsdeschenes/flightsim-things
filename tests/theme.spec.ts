@@ -76,7 +76,7 @@ test('multiple airport sources share one scenery link and keep both installation
   await expect(page.getByRole('table', {name: 'MSFS 2024 Airports (2)'})).toBeVisible();
 });
 
-test('sidebar links keep their selected colors on hover', async ({page}) => {
+test('navigation links keep their selected colors on hover', async ({page}) => {
   await page.goto('http://127.0.0.1:5173/');
   const navigation = page.getByRole('navigation', {name: 'Main navigation'});
   const home = navigation.getByRole('link', {name: 'Library', exact: true});
@@ -162,7 +162,7 @@ test('portaled menus, tooltips and map markers inherit the shared palette', asyn
 for (const width of [390, 1280]) {
   test(`Vite routes fit a ${width}px viewport`, async ({page}, testInfo) => {
     await page.setViewportSize({width, height: 900});
-    for (const route of ['/', '/scenery', '/flights', '/settings']) {
+    for (const route of ['/', '/scenery', '/flights', '/settings'] as const) {
       await page.goto(`http://127.0.0.1:5173/#${route}`);
       await expect(page.getByRole('status')).toHaveText('Database connected');
       if (route === '/') {
@@ -184,6 +184,30 @@ for (const width of [390, 1280]) {
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth)
       ).toBeLessThanOrEqual(width);
+      const panels = {
+        '/': [
+          page.getByRole('table'),
+          page.getByRole('region', {name: 'Package details'}),
+        ],
+        '/scenery': [
+          page.getByRole('region', {name: 'Scenery map'}),
+          page.getByRole('region', {name: 'Installation details'}),
+        ],
+        '/flights': [
+          page.getByRole('region', {name: 'New flight'}),
+          page.getByRole('region', {name: 'Flight log'}),
+        ],
+      } as const;
+      if (route !== '/settings') {
+        const [left, right] = panels[route];
+        const first = (await left.boundingBox())!;
+        const second = (await right.boundingBox())!;
+        if (width === 1280) {
+          expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+        } else {
+          expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+        }
+      }
       await page.screenshot({
         path: testInfo.outputPath(`${route.replaceAll('/', '') || 'home'}-${width}.png`),
         fullPage: true,

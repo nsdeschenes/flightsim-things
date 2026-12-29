@@ -161,13 +161,17 @@ const styles = stylex.create({
     position: {':empty': 'absolute'},
     gap: spacing.sm,
     gridColumn: '1 / -1',
-    '@media (max-width: 900px)': {
-      gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))',
-    },
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))',
+    ':not(:empty)': {paddingInline: spacing.lg, paddingTop: spacing.md},
   },
   card: {
     display: 'grid',
     alignContent: 'start',
+    '@media (min-width: 900px)': {
+      gridTemplateColumns: 'auto 1fr',
+      gap: spacing.lg,
+      alignItems: 'center',
+    },
     gap: spacing.xs,
     padding: spacing.md,
     borderRadius: radii.control,
