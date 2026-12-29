@@ -9,6 +9,11 @@ files:
   - dist/**/*
   - package.json
 extraResources:
+  - from: native/scanner/dist
+    to: scanner
+    filter: [scanner, scanner.exe]
+  - from: native/scanner/LICENSE
+    to: scanner/LICENSE
   - from: LICENSE
     to: LICENSE
 linux:

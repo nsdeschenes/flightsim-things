@@ -76,6 +76,29 @@ jobs:
       - name: Build shared packages
         if: runner.os != 'Linux'
         run: pnpm build:shared
+      - name: Install the pinned Blood compiler
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.id }}
+        run: |
+          $archive, $digest = switch ($env:TARGET) {
+            'linux-arm64' { 'linux-arm64.tar.gz', '68a0dd09f4386ee8a39c4120857e015fc94afa1830ca98341bb7a0fb294b2249' }
+            'darwin-arm64' { 'macos-arm64.tar.gz', 'd480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566' }
+            'win32-x64' { 'windows-x86_64.zip', '5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914' }
+            default { throw "No Blood compiler for $env:TARGET" }
+          }
+          $file = Join-Path $env:RUNNER_TEMP $archive
+          $sdk = Join-Path $env:RUNNER_TEMP blood
+          Invoke-WebRequest "https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-$archive" -OutFile $file
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $digest) { throw 'Blood checksum mismatch' }
+          if ($IsWindows) {
+            Expand-Archive $file -DestinationPath $sdk
+          } else {
+            New-Item -ItemType Directory -Path $sdk
+            tar -xzf $file -C $sdk
+          }
+          Join-Path $sdk bin >> $env:GITHUB_PATH
+      - run: pnpm build:scanner
       - run: pnpm test:unit
       - name: Build the same-commit application
         run: |

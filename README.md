@@ -61,6 +61,21 @@ The library can include bundled Official packages. It covers local package folde
 and uses Community scenery metadata for airport discovery. Scenery can appear in
 the library without an airport point.
 
+### Build the native scanner
+
+Install [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25)
+and its command-line build prerequisites. From the repository root, run
+`pnpm build:scanner` and restart `pnpm dev`. Use **Scan addons** in Settings to
+scan an existing profile again. The demo only seeds new simulator profiles.
+
+The helper reads manifests for a batch of package directories. Electron keeps
+source priority, airport discovery, validation and database writes. It reads
+symlinked packages and failed reads itself. If the helper is missing or a
+batch fails, the same scan continues in Node. To test that path locally, move
+the executable out of `native/scanner/dist` and restart the app.
+
+Desktop packages include the helper. The compiler is only needed at build time.
+
 ### Browse your library
 
 In **Library**, press **/** to search by package name, creator, folder, or airport
@@ -311,7 +326,7 @@ staging after its one-day inputs expire cannot recreate them. A manual dispatch
 validates acceptance but does not stage publishable assets. Publication of older
 archives without the manifest still requires their original per-target artifacts.
 
-For local package verification on a supported native host, run `pnpm build`, then
+For local package verification on a supported native host, install Blood 0.0.25, run `pnpm build`, then
 `pnpm package:desktop`. Save `git rev-parse HEAD` in a file outside the repo and
 set `BUILD_COMMIT_FILE` to that file when running `pnpm test:package`. On headless
 Linux, use `xvfb-run -a pnpm test:package`. Packaging refuses a foreign host platform

@@ -17,6 +17,7 @@ import type {AddonDatabase, ScannedAddon} from '@flightsim-things/db';
 import {discoverAirports} from './airport-discovery.js';
 import {enrichInstalledAirports} from './airport-enrichment.js';
 import {FileSystemError, fileSystem, ValidationError, validate} from './errors.js';
+import {readManifests} from './manifest-reader.js';
 
 export function parseSimulator(value: unknown): SimulatorId {
   if (value !== 'msfs2020' && value !== 'msfs2024') {
@@ -197,9 +198,32 @@ const packageSources = Effect.fn(function* (
   ];
 });
 
+async function preloadManifests(binary: string, directory: string, entries: Dirent[]) {
+  const folders = entries
+    .filter(entry => entry.isDirectory())
+    .map(entry => join(directory, entry.name));
+  if (!folders.length) {
+    return;
+  }
+  try {
+    return await readManifests(binary, folders);
+  } catch {
+    console.warn('Native manifest reader failed. Retrying this folder with Node.');
+    return;
+  }
+}
+
+function readManifest(folderPath: string, manifests?: Map<string, string>) {
+  const cached = manifests?.get(folderPath);
+  return cached === undefined
+    ? fileSystem(() => readFile(join(folderPath, 'manifest.json'), 'utf8'))
+    : Effect.succeed(cached);
+}
+
 const scanPackageSources = Effect.fn(function* (
   simulator: SimulatorId,
-  sources: PackageSource[]
+  sources: PackageSource[],
+  scanner?: string
 ) {
   const installed = new Map<string, ScannedAddon>();
   const airports: Airport[] = [];
@@ -207,6 +231,9 @@ const scanPackageSources = Effect.fn(function* (
   const warnings: ScanWarning[] = [];
   for (const source of sources) {
     const entries = source.entries ?? (yield* readDirectory(source.directory));
+    const manifests = scanner
+      ? yield* Effect.promise(() => preloadManifests(scanner, source.directory, entries))
+      : undefined;
     for (const entry of entries.sort((left, right) =>
       left.name.localeCompare(right.name)
     )) {
@@ -225,9 +252,7 @@ const scanPackageSources = Effect.fn(function* (
         ) {
           return;
         }
-        const manifestJson = yield* fileSystem(() =>
-          readFile(join(folderPath, 'manifest.json'), 'utf8')
-        );
+        const manifestJson = yield* readManifest(folderPath, manifests);
         const manifest: unknown = yield* validate(() =>
           JSON.parse(manifestJson.replace(/^\uFEFF/, ''))
         );
@@ -278,14 +303,17 @@ const scanPackageSources = Effect.fn(function* (
 
 export const scanCommunityDirectory = Effect.fn(function* (
   simulator: SimulatorId,
-  communityPath: string
+  communityPath: string,
+  scanner?: string
 ) {
-  return yield* scanPackageSources(simulator, [
-    {directory: communityPath, discoverAirports: true},
-  ]);
+  return yield* scanPackageSources(
+    simulator,
+    [{directory: communityPath, discoverAirports: true}],
+    scanner
+  );
 });
 
-export function createAddonLibrary(database: AddonDatabase) {
+export function createAddonLibrary(database: AddonDatabase, scanner?: string) {
   const operations = Semaphore.makeUnsafe(1);
   return {
     getLibrary: () => operations.withPermit(database.getLibrary()),
@@ -305,7 +333,8 @@ export function createAddonLibrary(database: AddonDatabase) {
           const {addons, airports, incompleteAirportFolders, warnings} =
             yield* scanPackageSources(
               simulator,
-              yield* packageSources(simulator, communityPath)
+              yield* packageSources(simulator, communityPath),
+              scanner
             );
           const inventory = yield* database.replaceInventory(
             simulator,

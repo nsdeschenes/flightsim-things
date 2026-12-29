@@ -1,0 +1,40 @@
+namespace scanner
+
+@derive(std.Json)
+struct Manifest {
+    folder: str
+    text: Option<str>
+}
+
+fn read_manifest(folder: str) -> Option<str> needs { std.sys.Fs } {
+    let path = std.path.join(folder, "manifest.json")
+    let .Ok(bytes) = (try std.sys.Fs.read_regular_bounded(path, 16777216)) else { return .None }
+    let .Ok(text) = (try bytes.to_str()) else { return .None }
+    .Some(move text)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemFs, std.sys.SystemStdio } {
+        let buf = std.bytes.Bytes.new()
+        loop {
+            let n = std.sys.Stdio.read_in(mut buf) catch {
+                _ => { std.sys.Stdio.eprintln("Cannot read input."); return 1 }
+            }
+            if n == 0 { break }
+        }
+        let request = buf.to_str() catch {
+            _ => { std.sys.Stdio.eprintln("Expected UTF-8."); return 1 }
+        }
+        let folders = std.json.decode<Vec<str>>(request) catch {
+            _ => { std.sys.Stdio.eprintln("Expected a JSON array of folders."); return 1 }
+        }
+        for folder in folders {
+            let entry = Manifest { folder: folder.clone(), text: read_manifest(folder) }
+            let line = std.json.encode(entry)
+            std.sys.Stdio.write_out("$line\n") catch {
+                _ => { std.sys.Stdio.eprintln("Cannot write output."); return 1 }
+            }
+        }
+        0
+    }
+}

@@ -14,7 +14,10 @@ const airportPositions = new Map([
   ['RJTT', {latitude: 35.5523, longitude: 139.7798}],
 ]);
 
-export const seedDemoLibrary = Effect.fn(function* (database: AddonDatabase) {
+export const seedDemoLibrary = Effect.fn(function* (
+  database: AddonDatabase,
+  scanner?: string
+) {
   for (const simulator of simulators) {
     const savedPath = yield* database.getCommunityPath(simulator);
     if (savedPath !== null) {
@@ -25,7 +28,8 @@ export const seedDemoLibrary = Effect.fn(function* (database: AddonDatabase) {
     );
     const {addons, airports, incompleteAirportFolders} = yield* scanCommunityDirectory(
       simulator,
-      communityPath
+      communityPath,
+      scanner
     );
     const positionedAirports = airports.map(airport => ({
       ...airport,

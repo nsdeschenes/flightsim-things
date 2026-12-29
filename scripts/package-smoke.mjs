@@ -92,6 +92,22 @@ try {
     readFileSync(join(resourcesDirectory, 'LICENSE'), 'utf8'),
     readFileSync('LICENSE', 'utf8')
   );
+  const scanner = join(
+    resourcesDirectory,
+    'scanner',
+    process.platform === 'win32' ? 'scanner.exe' : 'scanner'
+  );
+  const fixture = resolve('fixtures/community/msfs2024/demo-airport-ksea-seattle');
+  const response = execFileSync(scanner, {
+    input: JSON.stringify([fixture]),
+    encoding: 'utf8',
+    timeout: 10_000,
+    env: {},
+  });
+  assert.deepEqual(JSON.parse(response), {
+    folder: fixture,
+    text: readFileSync(join(fixture, 'manifest.json'), 'utf8'),
+  });
   const app = await electron.launch({
     executablePath,
     args: [

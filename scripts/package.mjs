@@ -5,6 +5,7 @@ import {releaseTarget} from './release-targets.mjs';
 const target = releaseTarget(process.argv[2]);
 assert.equal(process.platform, target.platform, 'Package on the target platform');
 assert.equal(process.arch, target.arch, 'Package on the target architecture');
+await import('./build-scanner.mjs');
 rmSync('release', {recursive: true, force: true});
 execFileSync(
   process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',

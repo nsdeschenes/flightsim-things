@@ -8,6 +8,7 @@
   "scripts": {
     "build": "pnpm build:shared && pnpm build:app",
     "build:app": "pnpm build:shell && pnpm --filter @flightsim-things/interface build",
+    "build:scanner": "node scripts/build-scanner.mjs",
     "build:shell": "pnpm --filter @flightsim-things/electron build",
     "build:shared": "pnpm --filter @flightsim-things/contract build && pnpm --filter @flightsim-things/db build",
     "dev": "pnpm build:shared && pnpm build:shell && concurrently -P --kill-others \"pnpm --filter @flightsim-things/interface dev\" \"wait-on http://127.0.0.1:5173 && pnpm --filter @flightsim-things/electron start --dev {1}\"",

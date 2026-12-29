@@ -1,4 +1,4 @@
-import {mkdirSync} from 'node:fs';
+import {existsSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -50,6 +50,14 @@ const rendererUrl = development
   ? 'http://127.0.0.1:5173/'
   : new URL('./renderer/index.html', import.meta.url).href;
 
+function bundledScanner() {
+  const directory = app.isPackaged
+    ? join(process.resourcesPath, 'scanner')
+    : join(app.getAppPath(), '../../native/scanner/dist');
+  const file = join(directory, process.platform === 'win32' ? 'scanner.exe' : 'scanner');
+  return existsSync(file) ? file : undefined;
+}
+
 function enrichmentReporter({senderFrame}: IpcMainInvokeEvent, requestId: unknown) {
   if (!senderFrame || typeof requestId !== 'string') {
     return;
@@ -74,8 +82,9 @@ const application = Effect.scoped(
           );
     const directory = app.getPath('userData');
     const database = yield* openDatabase(join(directory, 'flightsim.sqlite'));
+    const scanner = bundledScanner();
     if (demo) {
-      yield* seedDemoLibrary(database);
+      yield* seedDemoLibrary(database, scanner);
     }
     const shutdown = yield* Deferred.make<void, unknown>();
     const onQuit = (event: Electron.Event) => {
@@ -87,7 +96,7 @@ const application = Effect.scoped(
       Effect.sync(() => app.on('will-quit', onQuit)),
       () => Effect.sync(() => app.removeListener('will-quit', onQuit))
     );
-    const library = createAddonLibrary(database);
+    const library = createAddonLibrary(database, scanner);
     const encryption: KeyEncryption = {
       available: () =>
         safeStorage.isEncryptionAvailable() &&
