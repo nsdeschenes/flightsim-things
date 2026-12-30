@@ -3,7 +3,7 @@ import {normalizeAirportCode} from '@flightsim-things/contract/flights';
 import * as stylex from '@stylexjs/stylex';
 import {Link} from '@tanstack/react-router';
 import {ArrowDown, ArrowUp} from 'lucide-react';
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {simulatorLabel, type LibraryRow} from '../library';
 import {colors} from '../styles/colors.stylex';
 import {spacing} from '../styles/spacing.stylex';
@@ -19,6 +19,8 @@ function packageId({addon}: LibraryRow) {
 export function InventoryTable({rows}: {rows: LibraryRow[]}) {
   const [descending, setDescending] = useState(false);
   const [selectedId, select] = useState<string>();
+  const inspector = useRef<HTMLElement>(null);
+  const selectedButton = useRef<HTMLButtonElement>(null);
   const sorted = descending ? rows.toReversed() : rows;
   const selected = sorted.find(row => packageId(row) === selectedId) ?? sorted[0];
   if (!selected) {
@@ -47,7 +49,13 @@ export function InventoryTable({rows}: {rows: LibraryRow[]}) {
               >
                 <TableCell>
                   <Button
-                    onClick={() => select(packageId(row))}
+                    ref={row === selected ? selectedButton : undefined}
+                    onClick={event => {
+                      select(packageId(row));
+                      if (event.detail === 0) {
+                        inspector.current?.focus();
+                      }
+                    }}
                     aria-pressed={row === selected}
                     {...stylex.props(styles.name)}
                   >
@@ -63,7 +71,20 @@ export function InventoryTable({rows}: {rows: LibraryRow[]}) {
           </tbody>
         </Table>
       </Section>
-      <AddonDetails row={selected} />
+      <Section
+        ref={inspector}
+        tabIndex={-1}
+        aria-label="Package details"
+        aria-live="polite"
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            selectedButton.current?.focus();
+          }
+        }}
+        {...stylex.props(styles.inspector)}
+      >
+        <AddonDetails row={selected} />
+      </Section>
     </div>
   );
 }
@@ -87,11 +108,7 @@ function AddonDetails({row}: {row: LibraryRow}) {
   const {addon, airports} = row;
   const codes = new Set(airports.map(airport => normalizeAirportCode(airport.icaoCode)));
   return (
-    <Section
-      aria-label="Package details"
-      aria-live="polite"
-      {...stylex.props(styles.inspector)}
-    >
+    <>
       <h3 {...stylex.props(styles.title)}>{addon.name}</h3>
       <dl {...stylex.props(styles.metadata)}>
         <dt>Simulator</dt>
@@ -120,7 +137,7 @@ function AddonDetails({row}: {row: LibraryRow}) {
             </Link>
           )
       )}
-    </Section>
+    </>
   );
 }
 
