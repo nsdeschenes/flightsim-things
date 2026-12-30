@@ -9,6 +9,13 @@ import type {
 export const simulatorLabel = (simulator: SimulatorId) =>
   simulator === 'msfs2020' ? 'MSFS 2020' : 'MSFS 2024';
 
+export function countLabel(
+  count: number,
+  noun: 'installation' | 'map location' | 'package'
+) {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
 export function simulatorOptions(inventories: {simulator: SimulatorId}[]) {
   return {
     all: 'All simulators',
@@ -108,23 +115,21 @@ function category(addon: Addon, airports: Airport[]): AddonType {
 
 export function prepareInventory(inventory: SimulatorInventory) {
   const byFolder = Map.groupBy(inventory.airports, airport => airport.folderName);
-  const rows = inventory.addons
-    .toSorted((a, b) => a.name.localeCompare(b.name))
-    .map((addon): LibraryRow => {
-      const airports = byFolder.get(addon.folderName) ?? [];
-      const type = category(addon, airports);
-      const search = [
-        addon.name,
-        addon.folderName,
-        addon.creator,
-        addon.version,
-        addon.contentType,
-        type,
-        ...airports.flatMap(a => [a.icaoCode, a.iataCode, a.name]),
-      ]
-        .join(' ')
-        .toLowerCase();
-      return {addon, airports, type, search};
-    });
+  const rows = inventory.addons.map((addon): LibraryRow => {
+    const airports = byFolder.get(addon.folderName) ?? [];
+    const type = category(addon, airports);
+    const search = [
+      addon.name,
+      addon.folderName,
+      addon.creator,
+      addon.version,
+      addon.contentType,
+      type,
+      ...airports.flatMap(a => [a.icaoCode, a.iataCode, a.name]),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return {addon, airports, type, search};
+  });
   return {simulator: inventory.simulator, rows};
 }

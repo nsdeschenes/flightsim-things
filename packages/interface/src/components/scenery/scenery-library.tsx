@@ -30,7 +30,7 @@ import {
   TableCell,
 } from '../table';
 import {installations, locationGroups, type Installation} from './model';
-import {simulatorLabel, simulatorOptions} from '../../library';
+import {countLabel, simulatorLabel, simulatorOptions} from '../../library';
 import {SceneryMap} from './scenery-map';
 
 const locationItems = {
@@ -204,10 +204,6 @@ function installationSearchText(record: Installation) {
     .toLocaleLowerCase();
 }
 
-function countLabel(count: number, noun: 'installation' | 'map location') {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
-}
-
 function SceneryResults({
   records,
   simulators,
@@ -229,34 +225,40 @@ function SceneryResults({
   const selection = {selectedId, onSelect};
   return (
     <>
-      <p aria-live="polite" {...stylex.props(styles.summary)}>
-        {countLabel(filtered.length, 'installation')} · {map.mappedCount} mapped ·{' '}
-        {filtered.length - map.mappedCount} without coordinates ·{' '}
-        {countLabel(map.groups.length, 'map location')}
-      </p>
-      <SceneryMap groups={map.groups} selected={map.coincident} onSelect={onSelect} />
-      <ResultsNotice
-        loaded={loaded}
-        total={records.length}
-        visible={filtered.length}
-        mapped={map.mappedCount}
-        hasAirports={filtered.some(record => record.kind === 'airport')}
-        simulatorCount={simulators.length}
-      />
-      <InstallationDetails
-        selected={selected}
-        selectedId={selectedId}
-        coincident={map.coincident?.records ?? []}
-        onSelect={onSelect}
-      />
-      {simulators.map(simulator => (
-        <SimulatorScenery
-          key={simulator}
-          simulator={simulator}
-          records={filtered.filter(record => record.simulator === simulator)}
-          selection={selection}
-        />
-      ))}
+      <div {...stylex.props(styles.workspace)}>
+        <div {...stylex.props(styles.map)}>
+          <SceneryMap groups={map.groups} selected={map.coincident} onSelect={onSelect} />
+          <p aria-live="polite" {...stylex.props(styles.summary)}>
+            {countLabel(filtered.length, 'installation')} · {map.mappedCount} mapped ·{' '}
+            {filtered.length - map.mappedCount} without coordinates ·{' '}
+            {countLabel(map.groups.length, 'map location')}
+          </p>
+          <ResultsNotice
+            loaded={loaded}
+            total={records.length}
+            visible={filtered.length}
+            mapped={map.mappedCount}
+            hasAirports={filtered.some(record => record.kind === 'airport')}
+            simulatorCount={simulators.length}
+          />
+        </div>
+        <div {...stylex.props(styles.inventory)}>
+          <InstallationDetails
+            selected={selected}
+            selectedId={selectedId}
+            coincident={map.coincident?.records ?? []}
+            onSelect={onSelect}
+          />
+          {simulators.map(simulator => (
+            <SimulatorScenery
+              key={simulator}
+              simulator={simulator}
+              records={filtered.filter(record => record.simulator === simulator)}
+              selection={selection}
+            />
+          ))}
+        </div>
+      </div>
     </>
   );
 }
@@ -469,7 +471,7 @@ function SimulatorScenery({
 }
 
 const columns = {
-  airport: ['Code', 'Airport name', 'Latitude', 'Longitude', 'Elevation (m)', 'Folder'],
+  airport: ['Code', 'Airport name', 'Folder'],
   scenery: ['Addon name', 'Folder'],
 };
 
@@ -489,7 +491,7 @@ function InstallationTable({
   }
   return (
     <TableContainer>
-      <Table>
+      <Table responsive>
         <TableCaption>
           {label} {kind === 'airport' ? 'Airports' : 'Scenery'} (
           <span {...stylex.props(styles.data)}>{rows.length}</span>)
@@ -497,7 +499,7 @@ function InstallationTable({
         <thead>
           <TableRow>
             {columns[kind].map(title => (
-              <TableHeaderCell key={title} scope="col">
+              <TableHeaderCell key={title} scope="col" {...stylex.props(styles.column)}>
                 {title}
               </TableHeaderCell>
             ))}
@@ -511,12 +513,6 @@ function InstallationTable({
       </Table>
     </TableContainer>
   );
-}
-
-const airportMeasures = ['latitude', 'longitude', 'elevationMeters'] as const;
-
-function measure(value: number | null) {
-  return value !== null && Number.isFinite(value) ? value : 'Unknown';
 }
 
 function airportCode(airport: Airport) {
@@ -535,19 +531,15 @@ function InstallationRow({
   return (
     <TableRow aria-selected={selected}>
       {airport && (
-        <TableCell {...stylex.props(styles.data)}>{airportCode(airport)}</TableCell>
+        <TableCell {...stylex.props(styles.data, styles.column)}>
+          {airportCode(airport)}
+        </TableCell>
       )}
       <TableCell>
         <Button aria-pressed={selected} onClick={() => selection.onSelect(record.id)}>
           {record.name}
         </Button>
       </TableCell>
-      {airport &&
-        airportMeasures.map(field => (
-          <TableCell key={field} {...stylex.props(styles.data)}>
-            {measure(airport[field])}
-          </TableCell>
-        ))}
       <TableCell>
         <Folder record={record} />
       </TableCell>
@@ -558,7 +550,11 @@ function InstallationRow({
 function Folder({record}: {record: Installation}) {
   return (
     <Tooltip.Root>
-      <Tooltip.Trigger render={<span />} tabIndex={0} {...stylex.props(styles.data)}>
+      <Tooltip.Trigger
+        render={<span />}
+        tabIndex={0}
+        {...stylex.props(styles.data, styles.folder)}
+      >
         {record.folderName}
       </Tooltip.Trigger>
       <Tooltip.Portal>
@@ -575,6 +571,28 @@ function Folder({record}: {record: Installation}) {
   );
 }
 const styles = stylex.create({
+  workspace: {
+    marginTop: spacing.md,
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) 380px',
+    gap: spacing.lg,
+    alignItems: 'start',
+    '@media (max-width: 960px)': {gridTemplateColumns: 'minmax(0,1fr)'},
+  },
+  map: {
+    position: 'sticky',
+    top: spacing.lg,
+    '@media (max-width: 960px)': {position: 'static'},
+  },
+  inventory: {display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: spacing.lg},
+  column: {whiteSpace: 'nowrap'},
+  folder: {
+    display: 'block',
+    maxWidth: 'clamp(54px, 7vw, 100px)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
   summary: {
     marginBlock: spacing.lg,
     color: colors.textMuted,
