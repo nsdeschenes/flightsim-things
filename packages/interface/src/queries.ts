@@ -2,6 +2,7 @@ import type {
   EnrichmentProgress,
   EnrichmentSummary,
   FlightDraft,
+  FlightRequest,
   FlightStatus,
   OpenAiPreferences,
   SimulatorId,
@@ -176,6 +177,11 @@ async function updateLibraryInventory(
 
 export const importSimBriefOptions = mutationOptions({
   mutationFn: (pilot: string) => window.desktop!.importSimBrief(pilot),
+  gcTime: 0,
+});
+
+export const suggestFlightOptions = mutationOptions({
+  mutationFn: (request: FlightRequest) => window.desktop!.suggestFlight(request),
   gcTime: 0,
 });
 

@@ -820,3 +820,116 @@ test('library filters scanned packages and links the chosen installation to scen
     await app.close();
   }
 });
+
+test('pilots can search their installed packages and review a flight before saving', async () => {
+  test.setTimeout(60_000);
+  const app = await launchDesktop(test.info().outputPath('profile'));
+  try {
+    await app.evaluate(({safeStorage}) => {
+      safeStorage.isEncryptionAvailable = () => true;
+      safeStorage.getSelectedStorageBackend = () => 'gnome_libsecret';
+      safeStorage.encryptString = value => Buffer.from(value);
+      safeStorage.decryptString = value => value.toString();
+      globalThis.fetch = async (_url, init) => {
+        const {input} = JSON.parse(String(init?.body));
+        const request = JSON.parse(
+          input.find((item: {role: string}) => item.role === 'user').content[0].text
+        );
+        const departure = request.requiredDeparture ?? 'KSEA';
+        const arrival = departure === 'LOWI' ? 'KSEA' : 'LOWI';
+        return Response.json({
+          id: 'resp_test',
+          output: [
+            {
+              type: 'web_search_call',
+              id: 'ws_test',
+              status: 'completed',
+              action: {type: 'search', query: 'charter', sources: []},
+            },
+            {
+              type: 'message',
+              id: 'msg_test',
+              role: 'assistant',
+              content: [
+                {
+                  type: 'output_text',
+                  annotations: [],
+                  text: JSON.stringify({
+                    departure,
+                    arrival,
+                    departureIata: null,
+                    arrivalIata: null,
+                    aircraft: 0,
+                    livery: 0,
+                    aircraftType: 'B738',
+                    airline: 'Northern Lights',
+                    airlineIcao: 'NLT',
+                    airlineIata: 'N1',
+                    flightNumber: '023',
+                    rationale: 'A fictional charter.',
+                    source: null,
+                  }),
+                },
+              ],
+            },
+          ],
+          usage: {input_tokens: 2, output_tokens: 1},
+        });
+      };
+    });
+    const page = await app.firstWindow();
+    await expect(page.getByRole('status')).toHaveText('Database connected');
+    await scanDemoPackages(page);
+    await page.getByRole('link', {name: 'Flights', exact: true}).click();
+    const planner = page.getByRole('form', {name: 'AI flight planner'});
+    const suggest = planner.getByRole('button', {name: 'Suggest flight'});
+    await expect(suggest).toBeDisabled();
+    await page.evaluate(() => window.desktop!.saveOpenAiKey('test-planning-key'));
+    await page.reload();
+    const preview = page.getByRole('region', {name: 'Flight suggestion'});
+    const callSign = page.getByLabel('Call sign');
+    await callSign.fill('KEEP01');
+    await suggest.click();
+    await expect(preview).toContainText('Fictional flight');
+    await expect(preview.getByRole('button', {name: 'Use this flight'})).toBeInViewport();
+    await expect(callSign).toHaveValue('KEEP01');
+    const mode = planner.getByRole('combobox', {name: 'Plan by'});
+    await mode.click();
+    await page.getByRole('option', {name: 'Departure airport'}).click();
+    await expect(preview).toHaveCount(0);
+    await planner.getByRole('combobox', {name: 'Depart from'}).click();
+    await page.getByRole('option', {name: /LOWI/}).click();
+    await suggest.click();
+    await expect(preview).toContainText('ICAO LOWI · IATA INN');
+    await expect(preview).toContainText('ICAO KSEA · IATA SEA');
+    await mode.click();
+    await page.getByRole('option', {name: 'Aircraft'}).click();
+    await planner.getByRole('combobox', {name: /Airline livery/}).click();
+    await page.getByRole('option', {name: /Northern Lights/}).click();
+    const simulator = planner.getByRole('combobox', {name: 'Simulator'});
+    await simulator.click();
+    await page.getByRole('option', {name: 'MSFS 2024'}).click();
+    await expect(planner.getByRole('combobox', {name: 'Aircraft'})).toContainText(
+      'A350-900'
+    );
+    await expect(planner.getByRole('combobox', {name: /Airline livery/})).toContainText(
+      'Any airline'
+    );
+    await simulator.click();
+    await page.getByRole('option', {name: 'MSFS 2020'}).click();
+    await planner.getByRole('combobox', {name: /Airline livery/}).click();
+    await page.getByRole('option', {name: /Northern Lights/}).click();
+    await suggest.click();
+    await expect(preview).toContainText('ICAO NLT023 · IATA N1023');
+    await preview.getByRole('button', {name: 'Use this flight'}).click();
+    await expect(callSign).toHaveValue('NLT023');
+    await expect(page.getByLabel('Aircraft type')).toHaveValue('B738');
+    await expect(page.getByText('No flights saved yet.')).toBeVisible();
+    await page.getByRole('button', {name: 'Save flight'}).click();
+    await expect(page.getByRole('combobox', {name: 'Status for NLT023'})).toContainText(
+      'Planned'
+    );
+  } finally {
+    await app.close();
+  }
+});

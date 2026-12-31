@@ -45,6 +45,31 @@ The flight log starts each entry as **Planned**. Change the status to **In fligh
 or **Completed** as you fly. You control the status manually. The log stays on
 this device and survives add-on scans.
 
+### Find a flight with OpenAI
+
+In **Settings**, save an OpenAI key and scan your add-ons. The planner needs two
+distinct four-letter airport codes, an aircraft, and a compatible airline livery
+in the same simulator.
+
+In **Flights**, choose a simulator in **AI flight planner**. Choose **Departure airport**
+to start at a particular airport, or **Aircraft** to pick an aircraft and optionally
+an airline livery. **Random flight** picks a departure and aircraft for you.
+
+Select **Suggest flight** to send aircraft and livery names and airport codes
+to OpenAI for web search. Packages without titles use their folder names.
+The request uses your saved key and may incur API charges. The planner leaves
+your flight log, installation paths, and raw manifests out of the prompt.
+
+Check the package titles and codes in the preview. The planner infers aircraft
+and airline details from titles. A **Web reference** links the suggestion to a
+search result. Copy the URL to check the service. If the search finds no supporting
+reference, the planner labels the closest suggested alternative **Fictional flight**.
+A failed request shows an error.
+
+Select **Use this flight** to replace the draft with the airport ICAO codes,
+aircraft type, and ICAO call sign. The IATA codes and reference stay in the
+preview. Make any edits and select **Save flight** to add it to your log.
+
 ### Scan installed add-ons
 
 In **Settings**, save the install path from `InstalledPackagesPath` in `UserCfg.opt`,
@@ -122,7 +147,8 @@ The app encrypts the key on this device. To replace it, save a new key.
 The app uses GPT-6 Luna. Choose **Reasoning effort**, then select **Save preferences**.
 The default is **Low**. You can change the effort even if secure key storage is unavailable.
 
-Saving these settings makes no request to OpenAI. The app does not yet suggest routes.
+Saving these settings makes no request to OpenAI. Select **Suggest flight** in
+**Flights** to start a search.
 
 ## Package ownership
 
