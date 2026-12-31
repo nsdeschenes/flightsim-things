@@ -9,6 +9,7 @@ import {addons, airports, flights} from './tables.js';
 export const getFlightsChannel = 'flights:list';
 export const addFlightChannel = 'flights:add';
 export const setFlightStatusChannel = 'flights:set-status';
+export const suggestFlightChannel = 'flights:suggest';
 export const importSimBriefChannel = 'flights:import-simbrief';
 
 export const runtimeHealthChannel = 'runtime:health';
@@ -41,6 +42,35 @@ export const flightsSchema = Schema.mutable(Schema.Array(flightSchema));
 export type Flight = typeof flightSchema.Type;
 export type FlightDraft = typeof flightDraftSchema.Type;
 export type FlightStatus = Flight['status'];
+
+export const flightRequestSchema = Schema.Union([
+  Schema.Struct({simulator: simulatorIdSchema, mode: Schema.Literal('random')}),
+  Schema.Struct({
+    simulator: simulatorIdSchema,
+    mode: Schema.Literal('departure'),
+    departure: Schema.String,
+  }),
+  Schema.Struct({
+    simulator: simulatorIdSchema,
+    mode: Schema.Literal('aircraft'),
+    aircraft: Schema.String,
+    livery: Schema.optional(Schema.String),
+  }),
+]);
+export type FlightRequest = typeof flightRequestSchema.Type;
+
+export const flightSuggestionSchema = Schema.Struct({
+  draft: flightDraftSchema,
+  departureIata: Schema.NullOr(Schema.String),
+  arrivalIata: Schema.NullOr(Schema.String),
+  airline: Schema.String,
+  iataCallSign: Schema.String,
+  aircraftPackage: Schema.String,
+  liveryPackage: Schema.String,
+  rationale: Schema.String,
+  source: Schema.NullOr(Schema.String),
+});
+export type FlightSuggestion = typeof flightSuggestionSchema.Type;
 
 const addonSchema = createSelectSchema(addons, {
   simulator: simulatorIdSchema,
@@ -141,5 +171,6 @@ export interface DesktopApi {
   getFlights(): Promise<Flight[]>;
   addFlight(draft: FlightDraft): Promise<Flight>;
   setFlightStatus(id: number, status: FlightStatus): Promise<Flight>;
+  suggestFlight(request: FlightRequest): Promise<FlightSuggestion>;
   importSimBrief(pilot: string): Promise<FlightDraft>;
 }

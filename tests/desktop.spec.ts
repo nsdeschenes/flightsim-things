@@ -158,6 +158,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
           'addFlight',
           'setFlightStatus',
           'importSimBrief',
+          'suggestFlight',
         ],
       });
       expect(

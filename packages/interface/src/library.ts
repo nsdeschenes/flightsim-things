@@ -28,18 +28,7 @@ export function simulatorOptions(inventories: {simulator: SimulatorId}[]) {
 export const enrichmentControlId = (simulator: SimulatorId) =>
   `enrich-airports-${simulator}`;
 
-export const hasCurrentScan = (
-  inventory: SimulatorInventory
-): inventory is SimulatorInventory & {
-  communityPath: string;
-  scannedPath: string;
-  scannedAt: string;
-} =>
-  Boolean(
-    inventory.communityPath?.trim() &&
-    inventory.scannedAt &&
-    inventory.scannedPath === inventory.communityPath
-  );
+export {hasCurrentScan} from '@flightsim-things/contract/flights';
 
 function airportLabel(matches: Airport[]) {
   const name = matches.find(match => match.name)?.name ?? matches[0].folderName;

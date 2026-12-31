@@ -13,6 +13,7 @@ import {
   addFlightChannel,
   setFlightStatusChannel,
   importSimBriefChannel,
+  suggestFlightChannel,
   enrichAirportsChannel,
   enrichmentProgressChannel,
   openAipKeyStatusChannel,
@@ -36,6 +37,7 @@ import {seedDemoLibrary} from './demo.js';
 import {createOpenAi} from './openai.js';
 import {validate} from './errors.js';
 import {parseFlightDraft, parseStatusChange} from './flights.js';
+import {suggestFlight} from './planner.js';
 import {importSimBrief} from './simbrief.js';
 
 const development = !app.isPackaged && process.argv.includes('--dev');
@@ -139,6 +141,10 @@ const application = Effect.scoped(
           Effect.flatMap(change => database.setFlightStatus(change.id, change.status))
         )
       );
+    });
+    ipcMain.handle(suggestFlightChannel, (event, request: unknown) => {
+      assertTrustedSender(event);
+      return run(suggestFlight(database, openAi, request));
     });
     ipcMain.handle(importSimBriefChannel, (event, pilot: unknown) => {
       assertTrustedSender(event);
