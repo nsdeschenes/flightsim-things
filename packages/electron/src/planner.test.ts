@@ -113,6 +113,57 @@ test('searches only the selected scan and returns an editable fictional flight w
   );
 });
 
+test('random mode lets the model choose both airports and any installed aircraft and livery', async () => {
+  await using f = await databaseFixture();
+  const plan = await planner(f);
+  const scan = await Effect.runPromise(f.database.getInventory('msfs2020'));
+  const addons = scan.addons.map(addon => ({...addon, manifestJson: '{}'}));
+  for (const [contentType, name] of [
+    ['AIRCRAFT', 'Demo A320'],
+    ['LIVERY', 'Demo A320 Coastal Livery'],
+  ]) {
+    addons.push({...addons[0], contentType, name, folderName: name});
+  }
+  await Effect.runPromise(
+    f.database.replaceInventory('msfs2020', scan.scannedPath!, addons, scan.airports)
+  );
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
+    response({
+      ...flight,
+      departure: 'LOWI',
+      arrival: 'KSEA',
+      aircraft: 1,
+      livery: 1,
+      aircraftType: 'A320',
+      airline: 'Coastal',
+      airlineIcao: 'CST',
+      airlineIata: 'C1',
+    })
+  );
+  vi.stubGlobal('fetch', fetch);
+  const suggestion = await plan({simulator: 'msfs2020', mode: 'random'});
+  expect(suggestion.draft).toMatchObject({
+    departure: 'LOWI',
+    arrival: 'KSEA',
+    aircraftType: 'A320',
+    callSign: 'CST023',
+  });
+  const {input} = JSON.parse(String(fetch.mock.calls[0][1].body));
+  const prompt = JSON.parse(
+    input.find((item: {role: string}) => item.role === 'user').content[0].text
+  );
+  expect(prompt).not.toHaveProperty('requiredDeparture');
+  expect(prompt.airports).toEqual({KSEA: 'SEA', LOWI: 'INN', NZQN: 'ZQN'});
+  expect(prompt.aircraft).toEqual([
+    {id: 0, name: 'Demo 737-800'},
+    {id: 1, name: 'Demo A320'},
+  ]);
+  expect(prompt.liveries).toEqual([
+    {id: 0, name: 'Demo 737-800 Northern Lights Livery'},
+    {id: 1, name: 'Demo A320 Coastal Livery'},
+  ]);
+});
+
 test('accepts search evidence only for the selected source, with or without an airline lock', async () => {
   await using f = await databaseFixture();
   const plan = await planner(f);

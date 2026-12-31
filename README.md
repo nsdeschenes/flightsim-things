@@ -53,7 +53,9 @@ in the same simulator.
 
 In **Flights**, choose a simulator in **AI flight planner**. Choose **Departure airport**
 to start at a particular airport, or **Aircraft** to pick an aircraft and optionally
-an airline livery. **Random flight** picks a departure and aircraft for you.
+an airline livery. **Random flight** lets OpenAI search across all eligible
+airports, aircraft, and liveries in the scan. It favors real service and picks
+randomly among equally good matches.
 
 Select **Suggest flight** to send aircraft and livery names and airport codes
 to OpenAI for web search. Packages without titles use their folder names.
