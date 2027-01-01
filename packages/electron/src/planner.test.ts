@@ -35,7 +35,7 @@ const aircraft = {
   livery: 'demo-livery-northern-lights',
 };
 
-function response(result: unknown) {
+function response(result: unknown, searchUrl = source) {
   return Response.json({
     id: 'resp_test',
     output: [
@@ -43,7 +43,11 @@ function response(result: unknown) {
         type: 'web_search_call',
         id: 'ws_test',
         status: 'completed',
-        action: {type: 'search', query: 'service', sources: [{type: 'url', url: source}]},
+        action: {
+          type: 'search',
+          query: 'service',
+          sources: [{type: 'url', url: searchUrl}],
+        },
       },
       {
         type: 'message',
@@ -179,6 +183,19 @@ test('accepts search evidence only for the selected source, with or without an a
   expect((await plan(aircraft)).source).toBe(source);
   expect((await plan({...aircraft, livery: undefined})).source).toBeNull();
 });
+
+test.each(['https://', 'http://example.org', 'https://user@example.org'])(
+  'discards an unsafe citation even when search returns %s',
+  async url => {
+    await using f = await databaseFixture();
+    const plan = await planner(f);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(response({...flight, source: url}, url))
+    );
+    expect((await plan(aircraft)).source).toBeNull();
+  }
+);
 
 test('rejects incompatible locks, mixed modes and stale scans before any search', async () => {
   await using f = await databaseFixture();

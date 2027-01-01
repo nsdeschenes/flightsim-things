@@ -129,12 +129,13 @@ function reference(
   sources: Awaited<ReturnType<typeof search>>['sources']
 ) {
   if (
-    source?.startsWith('https://') &&
-    sources.some(s => s.sourceType === 'url' && s.url === source)
+    !source?.startsWith('https://') ||
+    !sources.some(s => s.sourceType === 'url' && s.url === source)
   ) {
-    return source;
+    return null;
   }
-  return null;
+  const url = URL.parse(source);
+  return url && !url.username && !url.password ? url.href : null;
 }
 
 function preview(

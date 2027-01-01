@@ -66,8 +66,9 @@ your flight log, installation paths, and raw manifests out of the prompt.
 
 Check the package titles and codes in the preview. The planner infers aircraft
 and airline details from titles. A **Web reference** links the suggestion to a
-search result. Copy the URL to check the service. If the search finds no supporting
-reference, the planner labels the closest suggested alternative **Fictional flight**.
+search result. Select the source URL to open it in your default browser. If the
+search finds no supporting reference, the planner labels the closest suggested
+alternative **Fictional flight**.
 A failed request shows an error.
 
 Select **Use this flight** to replace the draft with the airport ICAO codes,

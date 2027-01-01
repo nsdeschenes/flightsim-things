@@ -3,7 +3,13 @@ import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 
-import {test, expect, _electron as electron, type Page} from '@playwright/test';
+import {
+  test,
+  expect,
+  _electron as electron,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
 
 function launchDesktop(directory: string) {
   return electron.launch({
@@ -15,6 +21,17 @@ function launchDesktop(directory: string) {
       ...(process.env.SMOKE_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
     ],
   });
+}
+
+async function trackExternalLinks(app: ElectronApplication) {
+  await app.evaluate(({shell}) => {
+    const links: string[] = [];
+    shell.openExternal = async url => {
+      links.push(url);
+    };
+    Object.assign(globalThis, {links});
+  });
+  return () => app.evaluate(() => Reflect.get(globalThis, 'links'));
 }
 
 async function scanDemoPackages(page: Page) {
@@ -403,20 +420,12 @@ test('desktop scans and persists simulator inventories through the isolated prel
         );
         await page.getByRole('button', {name: 'OpenStreetMap'}).click();
         expect((await tile).headers()['user-agent']).toContain('FlightsimThings/');
-        await app.evaluate(({shell}) => {
-          const links: string[] = [];
-          shell.openExternal = async url => {
-            links.push(url);
-          };
-          Object.assign(globalThis, {links});
-        });
+        const openedLinks = await trackExternalLinks(app);
         await page.getByRole('link', {name: /OpenStreetMap/}).click();
         await page.evaluate(() =>
           window.open('https://www.openstreetmap.org/copyright?redirect=other')
         );
-        expect(await app.evaluate(() => Reflect.get(globalThis, 'links'))).toEqual([
-          'https://www.openstreetmap.org/copyright',
-        ]);
+        expect(await openedLinks()).toEqual(['https://www.openstreetmap.org/copyright']);
       });
       await page.getByRole('link', {name: 'Settings', exact: true}).click();
       await msfs2020.getByRole('button', {name: 'Scan addons'}).click();
@@ -825,7 +834,9 @@ test('pilots can search their installed packages and review a flight before savi
   test.setTimeout(60_000);
   const app = await launchDesktop(test.info().outputPath('profile'));
   try {
-    await app.evaluate(({safeStorage}) => {
+    const citation = 'https://example.org/flights/NLT023';
+    const openedLinks = await trackExternalLinks(app);
+    await app.evaluate(({safeStorage}, citation) => {
       safeStorage.isEncryptionAvailable = () => true;
       safeStorage.getSelectedStorageBackend = () => 'gnome_libsecret';
       safeStorage.encryptString = value => Buffer.from(value);
@@ -835,6 +846,7 @@ test('pilots can search their installed packages and review a flight before savi
         const request = JSON.parse(
           input.find((item: {role: string}) => item.role === 'user').content[0].text
         );
+        const source = request.mode === 'departure' ? citation : null;
         const departure = request.requiredDeparture ?? 'KSEA';
         const arrival = departure === 'LOWI' ? 'KSEA' : 'LOWI';
         return Response.json({
@@ -844,7 +856,11 @@ test('pilots can search their installed packages and review a flight before savi
               type: 'web_search_call',
               id: 'ws_test',
               status: 'completed',
-              action: {type: 'search', query: 'charter', sources: []},
+              action: {
+                type: 'search',
+                query: 'charter',
+                sources: source ? [{type: 'url', url: source}] : [],
+              },
             },
             {
               type: 'message',
@@ -866,8 +882,8 @@ test('pilots can search their installed packages and review a flight before savi
                     airlineIcao: 'NLT',
                     airlineIata: 'N1',
                     flightNumber: '023',
-                    rationale: 'A fictional charter.',
-                    source: null,
+                    rationale: source ? 'A scheduled service.' : 'A fictional charter.',
+                    source,
                   }),
                 },
               ],
@@ -876,7 +892,7 @@ test('pilots can search their installed packages and review a flight before savi
           usage: {input_tokens: 2, output_tokens: 1},
         });
       };
-    });
+    }, citation);
     const page = await app.firstWindow();
     await expect(page.getByRole('status')).toHaveText('Database connected');
     await scanDemoPackages(page);
@@ -891,6 +907,7 @@ test('pilots can search their installed packages and review a flight before savi
     await callSign.fill('KEEP01');
     await suggest.click();
     await expect(preview).toContainText('Fictional flight');
+    await expect(preview.getByRole('link')).toHaveCount(0);
     await expect(preview.getByRole('button', {name: 'Use this flight'})).toBeInViewport();
     await expect(callSign).toHaveValue('KEEP01');
     const mode = planner.getByRole('combobox', {name: 'Plan by'});
@@ -902,6 +919,12 @@ test('pilots can search their installed packages and review a flight before savi
     await suggest.click();
     await expect(preview).toContainText('ICAO LOWI · IATA INN');
     await expect(preview).toContainText('ICAO KSEA · IATA SEA');
+    await expect(preview).toContainText('Web reference');
+    const link = preview.getByRole('link', {name: citation});
+    await expect(link).toHaveAttribute('href', citation);
+    await link.click();
+    await page.evaluate(url => window.open(url + '?other'), citation);
+    expect(await openedLinks()).toEqual([citation]);
     await mode.click();
     await page.getByRole('option', {name: 'Aircraft'}).click();
     await planner.getByRole('combobox', {name: /Airline livery/}).click();
@@ -921,6 +944,8 @@ test('pilots can search their installed packages and review a flight before savi
     await page.getByRole('option', {name: /Northern Lights/}).click();
     await suggest.click();
     await expect(preview).toContainText('ICAO NLT023 · IATA N1023');
+    await page.evaluate(url => window.open(url), citation);
+    expect(await openedLinks()).toEqual([citation]);
     await preview.getByRole('button', {name: 'Use this flight'}).click();
     await expect(callSign).toHaveValue('NLT023');
     await expect(page.getByLabel('Aircraft type')).toHaveValue('B738');

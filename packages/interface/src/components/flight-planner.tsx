@@ -328,7 +328,19 @@ function Preview({
         {suggestion.aircraftPackage} · {suggestion.liveryPackage}
       </p>
       <p>{suggestion.rationale}</p>
-      {source && <p {...stylex.props(styles.note)}>Source · {source}</p>}
+      {source && (
+        <p>
+          Source ·{' '}
+          <a
+            href={source}
+            target="_blank"
+            rel="noopener noreferrer"
+            {...stylex.props(styles.link)}
+          >
+            {source}
+          </a>
+        </p>
+      )}
       <Button type="button" disabled={disabled} onClick={() => onApply(draft)}>
         Use this flight
       </Button>
@@ -353,6 +365,7 @@ const styles = stylex.create({
   },
   full: {gridColumn: '1 / -1'},
   note: {fontSize: typography.small, color: colors.textMuted},
+  link: {color: colors.primary, textDecorationLine: 'underline', textUnderlineOffset: 3},
   preview: {
     display: 'grid',
     gap: spacing.xs,
