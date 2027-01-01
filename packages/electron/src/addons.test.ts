@@ -6,6 +6,7 @@ import {Effect, Exit, Scope} from 'effect';
 
 import {expect, test, vi} from 'vitest';
 
+import {plannerChoices} from '@flightsim-things/contract/flights';
 import {openDatabase} from '@flightsim-things/db';
 import {databaseFixture} from './database-fixture.js';
 
@@ -27,6 +28,28 @@ async function writePackage(root: string, folder: string, title: string) {
   );
   return directory;
 }
+
+test('the planner distinguishes standalone variations from aircraft with bundled liveries', async () => {
+  await using fixture = await databaseFixture();
+  const community = join(fixture.directory, 'Community');
+  const aircraft = await writePackage(community, 'base', 'A320neo');
+  const livery = await writePackage(community, 'paint', 'A320NEO HKE');
+  const variation = '[VARIATION]\r\nbase_container = "..\\A320_NEO" ; parent';
+  async function config(root: string, name: string, text: string) {
+    const folder = join(root, 'SimObjects', 'AirPlanes', name);
+    await mkdir(folder, {recursive: true});
+    await writeFile(join(folder, 'aircraft.cfg'), text);
+  }
+  await config(aircraft, 'A320_NEO', '[VARIATION]\nbase_container = ""');
+  await config(aircraft, 'A320_FACTORY', variation);
+  await config(livery, 'A320_NEO_HKE', variation);
+  const library = createAddonLibrary(fixture.database);
+  await Effect.runPromise(library.saveCommunityPath('msfs2020', community));
+  const {inventory} = await Effect.runPromise(library.scan('msfs2020'));
+  const choices = plannerChoices(inventory);
+  expect(choices.liveries.map(item => item.name)).toEqual(['A320NEO HKE']);
+  expect(choices.aircraft.map(item => item.name)).toEqual(['A320neo']);
+});
 
 test('scans real packages and links, persists metadata and reconciles each simulator independently', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'flightsim-addons-'));
