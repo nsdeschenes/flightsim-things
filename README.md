@@ -50,8 +50,9 @@ this device and survives add-on scans.
 In **Settings**, save an OpenAI key and scan your add-ons. The planner needs two
 distinct four-letter airport codes, an aircraft, and a compatible airline livery
 in the same simulator. Rescan existing installations to pick up standalone liveries
-listed as aircraft. The scanner checks for a base aircraft in each variation’s
-`aircraft.cfg`.
+listed as aircraft. When a livery names a base aircraft in `aircraft.cfg`, the
+planner requires a matching aircraft folder in the same scan. This keeps liveries
+for the stock A320neo separate from those for the FlyByWire A32NX.
 
 In **Flights**, choose a simulator in **AI flight planner**. Choose **Departure airport**
 to start at a particular airport, or **Aircraft** to pick an aircraft and optionally

@@ -62,6 +62,7 @@ async function fixture() {
               version: null,
               creator: null,
               contentType: 'SCENERY',
+              aircraftContainers: null,
               manifestJson: '{}',
             },
           ],

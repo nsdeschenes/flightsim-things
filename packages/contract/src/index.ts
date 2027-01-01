@@ -73,6 +73,7 @@ export const flightSuggestionSchema = Schema.Struct({
 export type FlightSuggestion = typeof flightSuggestionSchema.Type;
 
 const addonSchema = createSelectSchema(addons, {
+  aircraftContainers: Schema.NullOr(Schema.mutable(Schema.Array(Schema.String))),
   simulator: simulatorIdSchema,
 })
   .mapFields(Struct.omit(['manifestJson']))

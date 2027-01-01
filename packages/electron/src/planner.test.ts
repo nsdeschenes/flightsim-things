@@ -168,6 +168,55 @@ test('random mode lets the model choose both airports and any installed aircraft
   ]);
 });
 
+test('limits the model to compatible aircraft IDs and rejects a mismatched response', async () => {
+  await using f = await databaseFixture();
+  const plan = await planner(f);
+  const scan = await Effect.runPromise(f.database.getInventory('msfs2020'));
+  const addons = [
+    ['AIRCRAFT', 'A320neo', 'asobo_a320_neo'],
+    ['AIRCRAFT', 'FlyByWire A32NX', 'flybywire_a320_neo'],
+    ['LIVERY', 'A320NEO HKE', 'asobo_a320_neo'],
+    ['LIVERY', 'Blue A32NX', 'flybywire_a320_neo'],
+  ].map(([contentType, name, container]) => ({
+    ...scan.addons[0],
+    name,
+    folderName: name,
+    contentType,
+    aircraftContainers: [container],
+    manifestJson: '{}',
+  }));
+  await Effect.runPromise(
+    f.database.replaceInventory('msfs2020', scan.scannedPath!, addons, scan.airports)
+  );
+  const pick = {
+    ...flight,
+    aircraftType: 'A20N',
+    airline: 'HK Express',
+    airlineIcao: 'HKE',
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(response({...pick, aircraft: 1}))
+    .mockResolvedValueOnce(response(pick));
+  vi.stubGlobal('fetch', fetch);
+  await expect(
+    plan({...aircraft, aircraft: 'FlyByWire A32NX', livery: 'A320NEO HKE'})
+  ).rejects.toThrow(/matching airline livery/);
+  expect(fetch).not.toHaveBeenCalled();
+  await expect(plan({simulator: 'msfs2020', mode: 'random'})).rejects.toThrow(
+    /suggestion/
+  );
+  const {input} = JSON.parse(String(fetch.mock.calls[0][1].body));
+  const prompt = input.find((item: {role: string}) => item.role === 'user').content[0]
+    .text;
+  expect(prompt).not.toMatch(/asobo_a320_neo|flybywire_a320_neo/i);
+  expect(JSON.parse(prompt).liveries).toEqual([
+    {id: 0, name: 'A320NEO HKE', aircraftIds: [0]},
+    {id: 1, name: 'Blue A32NX', aircraftIds: [1]},
+  ]);
+  expect((await plan(departure)).aircraftPackage).toBe('A320neo');
+});
+
 test('accepts search evidence only for the selected source, with or without an airline lock', async () => {
   await using f = await databaseFixture();
   const plan = await planner(f);

@@ -1,25 +1,24 @@
 import {readdir, readFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {basename, join, win32} from 'node:path';
 import {Effect} from 'effect';
 
 import {fileSystem} from './errors.js';
 
-function hasBaseContainer(config: string) {
+function baseContainer(config: string) {
   let variation = false;
   for (const raw of config.split(/\r?\n/)) {
     const line = raw.split(';', 1)[0].trim();
     if (line.startsWith('[')) {
       variation = line.toUpperCase() === '[VARIATION]';
     } else if (variation && /^base_container\s*=/i.test(line)) {
-      return (
-        line
-          .slice(line.indexOf('=') + 1)
-          .replaceAll('"', '')
-          .trim() !== ''
-      );
+      const target = line
+        .slice(line.indexOf('=') + 1)
+        .replaceAll('"', '')
+        .trim();
+      return win32.basename(target).toLowerCase();
     }
   }
-  return false;
+  return '';
 }
 
 async function aircraftFolders(root: string) {
@@ -40,24 +39,36 @@ async function aircraftFolders(root: string) {
     .map(entry => join(directory, entry.name));
 }
 
-export function packageContentType(root: string, declared: string | null) {
-  if (declared?.toUpperCase() !== 'AIRCRAFT') {
-    return Effect.succeed(declared);
+async function variationTarget(folder: string) {
+  const entries = await readdir(folder, {withFileTypes: true});
+  const config = entries.find(
+    entry => entry.isFile() && entry.name.toLowerCase() === 'aircraft.cfg'
+  );
+  return config ? baseContainer(await readFile(join(folder, config.name), 'utf8')) : '';
+}
+
+export function aircraftMetadata(root: string, declared: string | null) {
+  const fallback = {contentType: declared, aircraftContainers: null};
+  const type = declared?.toUpperCase();
+  if (type !== 'AIRCRAFT' && type !== 'LIVERY') {
+    return Effect.succeed(fallback);
   }
   return fileSystem(async () => {
     const folders = await aircraftFolders(root);
+    const targets = new Set<string>();
     for (const folder of folders) {
-      const entries = await readdir(folder, {withFileTypes: true});
-      const config = entries.find(
-        entry => entry.isFile() && entry.name.toLowerCase() === 'aircraft.cfg'
-      );
-      if (
-        !config ||
-        !hasBaseContainer(await readFile(join(folder, config.name), 'utf8'))
-      ) {
-        return declared;
+      const target = await variationTarget(folder);
+      if (target) {
+        targets.add(target);
+      } else if (type === 'AIRCRAFT') {
+        return {
+          contentType: declared,
+          aircraftContainers: folders.map(path => basename(path).toLowerCase()),
+        };
       }
     }
-    return folders.length ? 'LIVERY' : declared;
-  }).pipe(Effect.orElseSucceed(() => declared));
+    return targets.size
+      ? {contentType: 'LIVERY', aircraftContainers: [...targets]}
+      : fallback;
+  }).pipe(Effect.orElseSucceed(() => fallback));
 }

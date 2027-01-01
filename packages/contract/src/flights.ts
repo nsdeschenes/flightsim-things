@@ -73,16 +73,25 @@ export function plannerChoices(inventory: SimulatorInventory) {
     const iata = airport.iataCode?.trim().toUpperCase();
     airports.set(code, iata && /^[A-Z]{3}$/.test(iata) ? iata : null);
   }
-  const liveries = addons.filter(addon => addon.contentType?.toUpperCase() === 'LIVERY');
-  const types = new Set(liveries.map(livery => packageAircraftType(livery.name)));
+  const installedLiveries = addons.filter(
+    addon => addon.contentType?.toUpperCase() === 'LIVERY'
+  );
+  const matched = new Set<Addon>();
   const aircraft = addons.filter(addon => {
     if (addon.contentType?.toUpperCase() !== 'AIRCRAFT') {
       return false;
     }
-    const type = packageAircraftType(addon.name);
-    return types.size > 0 && (!type || types.has(undefined) || types.has(type));
+    const matches = compatibleLiveries(addon, installedLiveries);
+    for (const livery of matches) {
+      matched.add(livery);
+    }
+    return matches.length > 0;
   });
-  return {airports, aircraft, liveries};
+  return {
+    airports,
+    aircraft,
+    liveries: installedLiveries.filter(item => matched.has(item)),
+  };
 }
 
 const modelCodes = new Map([
@@ -141,10 +150,20 @@ export function packageAircraftType(name: string) {
   return codes.size === 1 ? codes.values().next().value : undefined;
 }
 
+export function matchesAircraftContainer(aircraft: Addon, livery: Addon) {
+  return (
+    livery.aircraftContainers === null ||
+    livery.aircraftContainers.some(target =>
+      aircraft.aircraftContainers?.includes(target)
+    )
+  );
+}
+
 export function compatibleLiveries(aircraft: Addon, liveries: Addon[]) {
   const type = packageAircraftType(aircraft.name);
-  if (!type) {
-    return liveries;
-  }
-  return liveries.filter(livery => (packageAircraftType(livery.name) ?? type) === type);
+  return liveries.filter(
+    livery =>
+      matchesAircraftContainer(aircraft, livery) &&
+      (!type || (packageAircraftType(livery.name) ?? type) === type)
+  );
 }

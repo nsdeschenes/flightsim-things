@@ -14,7 +14,7 @@ import type {
 } from '@flightsim-things/contract';
 import type {AddonDatabase, ScannedAddon} from '@flightsim-things/db';
 
-import {packageContentType} from './aircraft-variation.js';
+import {aircraftMetadata} from './aircraft-variation.js';
 import {discoverAirports} from './airport-discovery.js';
 import {enrichInstalledAirports} from './airport-enrichment.js';
 import {FileSystemError, fileSystem, ValidationError, validate} from './errors.js';
@@ -245,10 +245,7 @@ const scanPackageSources = Effect.fn(function* (
           name: optionalText(fields.title) ?? entry.name,
           version: optionalText(fields.package_version),
           creator: optionalText(fields.creator),
-          contentType: yield* packageContentType(
-            folderPath,
-            optionalText(fields.content_type)
-          ),
+          ...(yield* aircraftMetadata(folderPath, optionalText(fields.content_type))),
           manifestJson,
         };
         installed.set(key, addon);
