@@ -9,8 +9,7 @@ import {
 } from '@flightsim-things/contract';
 import {
   compatibleLiveries,
-  matchesAircraftContainer,
-  packageAircraftType,
+  isCompatibleLivery,
   plannerChoices,
 } from '@flightsim-things/contract/flights';
 import type {AddonDatabase} from '@flightsim-things/db';
@@ -77,6 +76,19 @@ Search the web for actual service in that direction. Prefer airline schedules or
 Only set source to the exact URL of a search result supporting that service. Otherwise set source to null and invent a plausible flight using the closest match within the inventory. Consider range, airport suitability and airline hubs. Use fictional airline codes if the livery itself is fictional.
 Give the airline's three-letter ICAO and two-character IATA designators, one flight number of 1-4 digits, and airport IATA codes (null if unknown). Explain the match or approximation in one short sentence without links.`;
 
+function promptLiveries({aircraft, liveries}: Candidates) {
+  return liveries.map((livery, id) => {
+    const aircraftIds = aircraft.flatMap((plane, index) =>
+      isCompatibleLivery(plane, livery) ? [index] : []
+    );
+    const {name} = livery;
+    if (!livery.aircraftContainers && aircraftIds.length === aircraft.length) {
+      return {id, name};
+    }
+    return {id, name, aircraftIds};
+  });
+}
+
 async function search(
   model: LanguageModel,
   choices: Candidates,
@@ -97,15 +109,7 @@ async function search(
       requiredDeparture: choices.departure,
       airports: Object.fromEntries(choices.airports),
       aircraft: choices.aircraft.map(({name}, id) => ({id, name})),
-      liveries: choices.liveries.map((livery, id) => ({
-        id,
-        name: livery.name,
-        aircraftIds: livery.aircraftContainers
-          ? choices.aircraft.flatMap((plane, index) =>
-              matchesAircraftContainer(plane, livery) ? [index] : []
-            )
-          : undefined,
-      })),
+      liveries: promptLiveries(choices),
     }),
     output: Output.object({schema: jsonSchema({...schema, additionalProperties: false})}),
     maxRetries: 0,
@@ -168,10 +172,7 @@ function preview(
     !aircraft ||
     !livery ||
     !matchesRoute(choices, pick) ||
-    !matchesAircraftContainer(aircraft, livery) ||
-    [aircraft, livery].some(
-      item => (packageAircraftType(item.name) ?? aircraftType) !== aircraftType
-    ) ||
+    !isCompatibleLivery(aircraft, livery, aircraftType) ||
     !matchesAirline(livery.name, pick)
   ) {
     throw new Error('Invalid selection.');

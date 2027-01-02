@@ -150,7 +150,7 @@ export function packageAircraftType(name: string) {
   return codes.size === 1 ? codes.values().next().value : undefined;
 }
 
-export function matchesAircraftContainer(aircraft: Addon, livery: Addon) {
+function matchesAircraftContainer(aircraft: Addon, livery: Addon) {
   return (
     livery.aircraftContainers === null ||
     livery.aircraftContainers.some(target =>
@@ -159,11 +159,20 @@ export function matchesAircraftContainer(aircraft: Addon, livery: Addon) {
   );
 }
 
+export function isCompatibleLivery(
+  aircraft: Addon,
+  livery: Addon,
+  suggestedType?: string
+) {
+  if (!matchesAircraftContainer(aircraft, livery)) {
+    return false;
+  }
+  const planeType = packageAircraftType(aircraft.name);
+  const liveryType = packageAircraftType(livery.name);
+  const type = suggestedType ?? planeType ?? liveryType;
+  return (!planeType || planeType === type) && (!liveryType || liveryType === type);
+}
+
 export function compatibleLiveries(aircraft: Addon, liveries: Addon[]) {
-  const type = packageAircraftType(aircraft.name);
-  return liveries.filter(
-    livery =>
-      matchesAircraftContainer(aircraft, livery) &&
-      (!type || (packageAircraftType(livery.name) ?? type) === type)
-  );
+  return liveries.filter(livery => isCompatibleLivery(aircraft, livery));
 }

@@ -163,8 +163,8 @@ test('random mode lets the model choose both airports and any installed aircraft
     {id: 1, name: 'Demo A320'},
   ]);
   expect(prompt.liveries).toEqual([
-    {id: 0, name: 'Demo 737-800 Northern Lights Livery'},
-    {id: 1, name: 'Demo A320 Coastal Livery'},
+    {id: 0, name: 'Demo 737-800 Northern Lights Livery', aircraftIds: [0]},
+    {id: 1, name: 'Demo A320 Coastal Livery', aircraftIds: [1]},
   ]);
 });
 
@@ -175,14 +175,16 @@ test('limits the model to compatible aircraft IDs and rejects a mismatched respo
   const addons = [
     ['AIRCRAFT', 'A320neo', 'asobo_a320_neo'],
     ['AIRCRAFT', 'FlyByWire A32NX', 'flybywire_a320_neo'],
-    ['LIVERY', 'A320NEO HKE', 'asobo_a320_neo'],
+    ['AIRCRAFT', 'Widebody A350-900', 'a350_base'],
+    ['LIVERY', 'A320NEO HKE', 'asobo_a320_neo', 'a350_base'],
     ['LIVERY', 'Blue A32NX', 'flybywire_a320_neo'],
-  ].map(([contentType, name, container]) => ({
+    ['LIVERY', 'Coastal A350-900', 'a350_base'],
+  ].map(([contentType, name, ...aircraftContainers]) => ({
     ...scan.addons[0],
     name,
     folderName: name,
     contentType,
-    aircraftContainers: [container],
+    aircraftContainers,
     manifestJson: '{}',
   }));
   await Effect.runPromise(
@@ -197,6 +199,7 @@ test('limits the model to compatible aircraft IDs and rejects a mismatched respo
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(response({...pick, aircraft: 1}))
+    .mockResolvedValueOnce(response({...pick, aircraft: 2, aircraftType: 'A359'}))
     .mockResolvedValueOnce(response(pick));
   vi.stubGlobal('fetch', fetch);
   await expect(
@@ -206,15 +209,19 @@ test('limits the model to compatible aircraft IDs and rejects a mismatched respo
   await expect(plan({simulator: 'msfs2020', mode: 'random'})).rejects.toThrow(
     /suggestion/
   );
-  const {input} = JSON.parse(String(fetch.mock.calls[0][1].body));
-  const prompt = input.find((item: {role: string}) => item.role === 'user').content[0]
-    .text;
-  expect(prompt).not.toMatch(/asobo_a320_neo|flybywire_a320_neo/i);
-  expect(JSON.parse(prompt).liveries).toEqual([
-    {id: 0, name: 'A320NEO HKE', aircraftIds: [0]},
-    {id: 1, name: 'Blue A32NX', aircraftIds: [1]},
-  ]);
+  await expect(plan(departure)).rejects.toThrow(/suggestion/);
   expect((await plan(departure)).aircraftPackage).toBe('A320neo');
+  for (const [, init] of fetch.mock.calls) {
+    const {input} = JSON.parse(String(init.body));
+    const prompt = input.find((item: {role: string}) => item.role === 'user').content[0]
+      .text;
+    expect(prompt).not.toMatch(/asobo_a320_neo|flybywire_a320_neo|a350_base/i);
+    expect(JSON.parse(prompt).liveries).toEqual([
+      {id: 0, name: 'A320NEO HKE', aircraftIds: [0]},
+      {id: 1, name: 'Blue A32NX', aircraftIds: [1]},
+      {id: 2, name: 'Coastal A350-900', aircraftIds: [2]},
+    ]);
+  }
 });
 
 test('accepts search evidence only for the selected source, with or without an airline lock', async () => {
