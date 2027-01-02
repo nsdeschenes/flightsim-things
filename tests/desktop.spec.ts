@@ -3,7 +3,13 @@ import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 
-import {test, expect, _electron as electron, type Page} from '@playwright/test';
+import {
+  test,
+  expect,
+  _electron as electron,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
 
 function launchDesktop(directory: string) {
   return electron.launch({
@@ -15,6 +21,17 @@ function launchDesktop(directory: string) {
       ...(process.env.SMOKE_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
     ],
   });
+}
+
+async function trackExternalLinks(app: ElectronApplication) {
+  await app.evaluate(({shell}) => {
+    const links: string[] = [];
+    shell.openExternal = async url => {
+      links.push(url);
+    };
+    Object.assign(globalThis, {links});
+  });
+  return () => app.evaluate(() => Reflect.get(globalThis, 'links'));
 }
 
 async function scanDemoPackages(page: Page) {
@@ -158,6 +175,7 @@ test('desktop scans and persists simulator inventories through the isolated prel
           'addFlight',
           'setFlightStatus',
           'importSimBrief',
+          'suggestFlight',
         ],
       });
       expect(
@@ -402,20 +420,12 @@ test('desktop scans and persists simulator inventories through the isolated prel
         );
         await page.getByRole('button', {name: 'OpenStreetMap'}).click();
         expect((await tile).headers()['user-agent']).toContain('FlightsimThings/');
-        await app.evaluate(({shell}) => {
-          const links: string[] = [];
-          shell.openExternal = async url => {
-            links.push(url);
-          };
-          Object.assign(globalThis, {links});
-        });
+        const openedLinks = await trackExternalLinks(app);
         await page.getByRole('link', {name: /OpenStreetMap/}).click();
         await page.evaluate(() =>
           window.open('https://www.openstreetmap.org/copyright?redirect=other')
         );
-        expect(await app.evaluate(() => Reflect.get(globalThis, 'links'))).toEqual([
-          'https://www.openstreetmap.org/copyright',
-        ]);
+        expect(await openedLinks()).toEqual(['https://www.openstreetmap.org/copyright']);
       });
       await page.getByRole('link', {name: 'Settings', exact: true}).click();
       await msfs2020.getByRole('button', {name: 'Scan addons'}).click();
@@ -815,6 +825,135 @@ test('library filters scanned packages and links the chosen installation to scen
     await expect(details.getByRole('link', {name: 'View KSEA in Scenery'})).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', {name: /Scenery.*KSEA/})).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
+test('pilots can search their installed packages and review a flight before saving', async () => {
+  test.setTimeout(60_000);
+  const app = await launchDesktop(test.info().outputPath('profile'));
+  try {
+    const citation = 'https://example.org/flights/NLT023';
+    const openedLinks = await trackExternalLinks(app);
+    await app.evaluate(({safeStorage}, citation) => {
+      safeStorage.isEncryptionAvailable = () => true;
+      safeStorage.getSelectedStorageBackend = () => 'gnome_libsecret';
+      safeStorage.encryptString = value => Buffer.from(value);
+      safeStorage.decryptString = value => value.toString();
+      globalThis.fetch = async (_url, init) => {
+        const {input} = JSON.parse(String(init?.body));
+        const request = JSON.parse(
+          input.find((item: {role: string}) => item.role === 'user').content[0].text
+        );
+        const source = request.mode === 'departure' ? citation : null;
+        const departure = request.requiredDeparture ?? 'KSEA';
+        const arrival = departure === 'LOWI' ? 'KSEA' : 'LOWI';
+        return Response.json({
+          id: 'resp_test',
+          output: [
+            {
+              type: 'web_search_call',
+              id: 'ws_test',
+              status: 'completed',
+              action: {
+                type: 'search',
+                query: 'charter',
+                sources: source ? [{type: 'url', url: source}] : [],
+              },
+            },
+            {
+              type: 'message',
+              id: 'msg_test',
+              role: 'assistant',
+              content: [
+                {
+                  type: 'output_text',
+                  annotations: [],
+                  text: JSON.stringify({
+                    departure,
+                    arrival,
+                    departureIata: null,
+                    arrivalIata: null,
+                    aircraft: 0,
+                    livery: 0,
+                    aircraftType: 'B738',
+                    airline: 'Northern Lights',
+                    airlineIcao: 'NLT',
+                    airlineIata: 'N1',
+                    flightNumber: '023',
+                    rationale: source ? 'A scheduled service.' : 'A fictional charter.',
+                    source,
+                  }),
+                },
+              ],
+            },
+          ],
+          usage: {input_tokens: 2, output_tokens: 1},
+        });
+      };
+    }, citation);
+    const page = await app.firstWindow();
+    await expect(page.getByRole('status')).toHaveText('Database connected');
+    await scanDemoPackages(page);
+    await page.getByRole('link', {name: 'Flights', exact: true}).click();
+    const planner = page.getByRole('form', {name: 'AI flight planner'});
+    const suggest = planner.getByRole('button', {name: 'Suggest flight'});
+    await expect(suggest).toBeDisabled();
+    await page.evaluate(() => window.desktop!.saveOpenAiKey('test-planning-key'));
+    await page.reload();
+    const preview = page.getByRole('region', {name: 'Flight suggestion'});
+    const callSign = page.getByLabel('Call sign');
+    await callSign.fill('KEEP01');
+    await suggest.click();
+    await expect(preview).toContainText('Fictional flight');
+    await expect(preview.getByRole('link')).toHaveCount(0);
+    await expect(preview.getByRole('button', {name: 'Use this flight'})).toBeInViewport();
+    await expect(callSign).toHaveValue('KEEP01');
+    const mode = planner.getByRole('combobox', {name: 'Plan by'});
+    await mode.click();
+    await page.getByRole('option', {name: 'Departure airport'}).click();
+    await expect(preview).toHaveCount(0);
+    await planner.getByRole('combobox', {name: 'Depart from'}).click();
+    await page.getByRole('option', {name: /LOWI/}).click();
+    await suggest.click();
+    await expect(preview).toContainText('ICAO LOWI · IATA INN');
+    await expect(preview).toContainText('ICAO KSEA · IATA SEA');
+    await expect(preview).toContainText('Web reference');
+    const link = preview.getByRole('link', {name: citation});
+    await expect(link).toHaveAttribute('href', citation);
+    await link.click();
+    await page.evaluate(url => window.open(url + '?other'), citation);
+    expect(await openedLinks()).toEqual([citation]);
+    await mode.click();
+    await page.getByRole('option', {name: 'Aircraft'}).click();
+    await planner.getByRole('combobox', {name: /Airline livery/}).click();
+    await page.getByRole('option', {name: /Northern Lights/}).click();
+    const simulator = planner.getByRole('combobox', {name: 'Simulator'});
+    await simulator.click();
+    await page.getByRole('option', {name: 'MSFS 2024'}).click();
+    await expect(planner.getByRole('combobox', {name: 'Aircraft'})).toContainText(
+      'A350-900'
+    );
+    await expect(planner.getByRole('combobox', {name: /Airline livery/})).toContainText(
+      'Any airline'
+    );
+    await simulator.click();
+    await page.getByRole('option', {name: 'MSFS 2020'}).click();
+    await planner.getByRole('combobox', {name: /Airline livery/}).click();
+    await page.getByRole('option', {name: /Northern Lights/}).click();
+    await suggest.click();
+    await expect(preview).toContainText('ICAO NLT023 · IATA N1023');
+    await page.evaluate(url => window.open(url), citation);
+    expect(await openedLinks()).toEqual([citation]);
+    await preview.getByRole('button', {name: 'Use this flight'}).click();
+    await expect(callSign).toHaveValue('NLT023');
+    await expect(page.getByLabel('Aircraft type')).toHaveValue('B738');
+    await expect(page.getByText('No flights saved yet.')).toBeVisible();
+    await page.getByRole('button', {name: 'Save flight'}).click();
+    await expect(page.getByRole('combobox', {name: 'Status for NLT023'})).toContainText(
+      'Planned'
+    );
   } finally {
     await app.close();
   }

@@ -19,6 +19,7 @@ const inventoryAddon = {
   version: '1.0.0',
   creator: 'Test Creator',
   contentType: 'AIRCRAFT',
+  aircraftContainers: ['sample_aircraft', 'sample_aircraft_cargo'],
 };
 const addon = {
   ...inventoryAddon,
@@ -76,6 +77,7 @@ test('lazily migrates once, closes its scope, and preserves inventory across con
           migration(/^\d{14}_flights$/),
           migration(/^\d{14}_airport-name-source$/),
           migration(/^\d{14}_airport-iata-source$/),
+          migration(/^\d{14}_aircraft-containers$/),
         ]);
         yield* database.saveCommunityPath('msfs2020', '/Community');
         yield* database.replaceInventory('msfs2020', '/Community', [addon]);
@@ -208,7 +210,10 @@ test('upgrading keeps XML names editable after metadata-only enrichment', async 
   const legacy = drizzle(path);
   try {
     await migrate(legacy, {migrationsFolder});
-    await legacy.insert(addons).values(addon);
+    await legacy.run(sql`
+      INSERT INTO addons (simulator, folderName, folderPath, name, manifestJson)
+      VALUES (${addon.simulator}, ${addon.folderName}, ${addon.folderPath}, ${addon.name}, ${addon.manifestJson})
+    `);
     await legacy.run(sql`
         INSERT INTO airports
           (simulator, folderName, sourceKey, icaoCode, name, latitude, longitude, elevationMeters)
@@ -225,7 +230,8 @@ test('upgrading keeps XML names editable after metadata-only enrichment', async 
     Effect.scoped(
       Effect.gen(function* () {
         const database = yield* openDatabase(path);
-        const {airports} = yield* database.getInventory('msfs2020');
+        const {airports, addons} = yield* database.getInventory('msfs2020');
+        expect(addons[0].aircraftContainers).toBeNull();
         const scanned = airports.map(airport => ({
           ...airport,
           iataCode: null,

@@ -26,6 +26,7 @@ export const addons = sqliteTable(
     version: text(),
     creator: text(),
     contentType: text(),
+    aircraftContainers: text({mode: 'json'}).$type<string[]>(),
     manifestJson: text().notNull(),
   },
   table => [primaryKey({columns: [table.simulator, table.folderName]})]

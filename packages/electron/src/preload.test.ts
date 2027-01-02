@@ -30,6 +30,7 @@ const inventory: SimulatorInventory = {
       version: null,
       creator: null,
       contentType: null,
+      aircraftContainers: null,
     },
   ],
   airports: [
@@ -99,6 +100,22 @@ const calls: Array<{
     run: api => api.importSimBrief('12345'),
     args: ['flights:import-simbrief', '12345'],
     result: draft,
+  },
+  {
+    name: 'suggestFlight',
+    run: api => api.suggestFlight({simulator: 'msfs2020', mode: 'random'}),
+    args: ['flights:suggest', {simulator: 'msfs2020', mode: 'random'}],
+    result: {
+      draft,
+      departureIata: 'SEA',
+      arrivalIata: 'LAX',
+      iataCallSign: 'AS910',
+      airline: 'Alaska Airlines',
+      aircraftPackage: '737-800',
+      liveryPackage: 'Alaska',
+      rationale: 'Sample flight.',
+      source: null,
+    },
   },
   {
     name: 'getOpenAipKeyStatus',

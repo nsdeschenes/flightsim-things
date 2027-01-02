@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {Deferred, Effect, Fiber} from 'effect';
 
 import {app, BrowserWindow, ipcMain, safeStorage, session, shell} from 'electron';
-import type {IpcMainInvokeEvent} from 'electron';
+import type {IpcMainInvokeEvent, WebContents} from 'electron';
 
 import {
   addonLibraryChannel,
@@ -13,6 +13,7 @@ import {
   addFlightChannel,
   setFlightStatusChannel,
   importSimBriefChannel,
+  suggestFlightChannel,
   enrichAirportsChannel,
   enrichmentProgressChannel,
   openAipKeyStatusChannel,
@@ -36,7 +37,13 @@ import {seedDemoLibrary} from './demo.js';
 import {createOpenAi} from './openai.js';
 import {validate} from './errors.js';
 import {parseFlightDraft, parseStatusChange} from './flights.js';
+import {suggestFlight} from './planner.js';
 import {importSimBrief} from './simbrief.js';
+
+const mapAttributions = new Set([
+  'https://www.openstreetmap.org/copyright',
+  'https://www.naturalearthdata.com/about/terms-of-use/',
+]);
 
 const development = !app.isPackaged && process.argv.includes('--dev');
 const demo = development && process.argv.includes('--demo');
@@ -140,6 +147,15 @@ const application = Effect.scoped(
         )
       );
     });
+    const flightReferences = new WeakMap<WebContents, {source: string | null}>();
+    ipcMain.handle(suggestFlightChannel, async (event, request: unknown) => {
+      assertTrustedSender(event);
+      const reference: {source: string | null} = {source: null};
+      flightReferences.set(event.sender, reference);
+      const suggestion = await run(suggestFlight(database, openAi, request));
+      reference.source = suggestion.source;
+      return suggestion;
+    });
     ipcMain.handle(importSimBriefChannel, (event, pilot: unknown) => {
       assertTrustedSender(event);
       return run(importSimBrief(pilot));
@@ -234,10 +250,13 @@ const application = Effect.scoped(
       window.webContents.setUserAgent(
         `${window.webContents.getUserAgent()} FlightsimThings/${app.getVersion()} (+https://github.com/nsdeschenes/flightsim-things)`
       );
+      window.webContents.on('did-navigate', () =>
+        flightReferences.delete(window.webContents)
+      );
       window.webContents.setWindowOpenHandler(({url}) => {
         if (
-          url === 'https://www.openstreetmap.org/copyright' ||
-          url === 'https://www.naturalearthdata.com/about/terms-of-use/'
+          url === flightReferences.get(window.webContents)?.source ||
+          mapAttributions.has(url)
         ) {
           void shell.openExternal(url).catch(error => console.error(error));
         }

@@ -21,6 +21,7 @@ import {Controls} from '../components/controls';
 import {FieldControl} from '../components/field-control';
 import {FieldSelect} from '../components/field-select';
 import {FlightAirport, FlightInput} from '../components/flight-airport';
+import {FlightPlanner} from '../components/flight-planner';
 import {FormField} from '../components/form-field';
 import {Heading} from '../components/heading';
 import {Section} from '../components/section';
@@ -199,6 +200,17 @@ function NewFlight({airports}: {airports: FlightAirports}) {
           });
         }}
       />
+      {window.desktop && (
+        <FlightPlanner
+          disabled={disabled}
+          onApply={draft => {
+            save.reset();
+            lookup.reset();
+            form.reset(draft, {keepDefaultValues: true});
+            document.getElementById('departure')?.focus();
+          }}
+        />
+      )}
     </Section>
   );
 }

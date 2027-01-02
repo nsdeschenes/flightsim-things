@@ -6,13 +6,19 @@ import {Effect, Exit, Scope} from 'effect';
 
 import {expect, test, vi} from 'vitest';
 
+import {compatibleLiveries, plannerChoices} from '@flightsim-things/contract/flights';
 import {openDatabase} from '@flightsim-things/db';
 import {databaseFixture} from './database-fixture.js';
 
 import {createAddonLibrary, parseCommunityPath, parseSimulator} from './addons.js';
 import {seedDemoLibrary} from './demo.js';
 
-async function writePackage(root: string, folder: string, title: string) {
+async function writePackage(
+  root: string,
+  folder: string,
+  title: string,
+  contentType = 'AIRCRAFT'
+) {
   const directory = join(root, folder);
   await mkdir(directory, {recursive: true});
   await writeFile(
@@ -21,12 +27,95 @@ async function writePackage(root: string, folder: string, title: string) {
       title,
       creator: 'Test Creator',
       package_version: '1.2.3',
-      content_type: 'AIRCRAFT',
+      content_type: contentType,
       dependencies: [{name: 'base-package', package_version: '1.0.0'}],
     })
   );
   return directory;
 }
+
+async function writeAircraftConfig(root: string, name: string, text: string) {
+  const folder = join(root, 'SimObjects', 'AirPlanes', name);
+  await mkdir(folder, {recursive: true});
+  await writeFile(join(folder, 'aircraft.cfg'), text);
+}
+
+test('a standalone livery requires its declared aircraft container in the same scan', async () => {
+  await using fixture = await databaseFixture();
+  const community = join(fixture.directory, 'Community');
+  const fbw = await writePackage(community, 'fbw', 'FlyByWire A32NX');
+  const hke = await writePackage(community, 'hke', 'A320NEO HKE');
+  await writeAircraftConfig(fbw, 'FlyByWire_A320_NEO', '[VERSION]');
+  await writeAircraftConfig(
+    hke,
+    'HKE',
+    '[VARIATION]\nbase_container = "..\\Asobo_A320_NEO"'
+  );
+  const library = createAddonLibrary(fixture.database);
+  await Effect.runPromise(library.saveCommunityPath('msfs2020', community));
+  const scan = async () =>
+    plannerChoices((await Effect.runPromise(library.scan('msfs2020'))).inventory);
+  expect(await scan()).toMatchObject({aircraft: [], liveries: []});
+
+  const stock = await writePackage(community, 'stock', 'A320neo');
+  await writeAircraftConfig(stock, 'ASOBO_A320_NEO', '[VERSION]');
+  const paint = await writePackage(community, 'fbw-paint', 'A320NEO Blue');
+  await writeAircraftConfig(
+    paint,
+    'Blue',
+    '[variation]\nBASE_CONTAINER=../flybywire_a320_neo'
+  );
+  const {aircraft, liveries} = await scan();
+  expect(aircraft.map(item => item.folderName)).toEqual(['stock', 'fbw']);
+  expect(
+    aircraft.map(plane =>
+      compatibleLiveries(plane, liveries).map(item => item.folderName)
+    )
+  ).toEqual([['hke'], ['fbw-paint']]);
+});
+
+test('MSFS 2024 liveries use the base aircraft from the LIVERY section', async () => {
+  await using fixture = await databaseFixture();
+  const community = join(fixture.directory, 'Community2024');
+  const stock = await writePackage(community, 'stock', 'A320neo');
+  const other = await writePackage(community, 'other', 'Another A320neo');
+  const paint = await writePackage(community, 'paint', 'A320neo Blue', 'LIVERY');
+  await writeAircraftConfig(stock, 'Asobo_A320_NEO', '[VERSION]');
+  await writeAircraftConfig(other, 'Other_A320_NEO', '[VERSION]');
+  await writeAircraftConfig(
+    paint,
+    'Blue',
+    '[LIVERY]\r\nbase_container = "..\\Asobo_A320_NEO" ; stock only'
+  );
+  const library = createAddonLibrary(fixture.database);
+  await Effect.runPromise(library.saveCommunityPath('msfs2024', community));
+  const {inventory} = await Effect.runPromise(library.scan('msfs2024'));
+  const {aircraft, liveries} = plannerChoices(inventory);
+  expect(liveries[0].aircraftContainers).toEqual(['asobo_a320_neo']);
+  expect(aircraft.map(item => item.folderName)).toEqual(['stock']);
+});
+
+test('the planner distinguishes standalone variations from aircraft with bundled liveries', async () => {
+  await using fixture = await databaseFixture();
+  const community = join(fixture.directory, 'Community');
+  const aircraft = await writePackage(community, 'base', 'A320neo');
+  const livery = await writePackage(community, 'paint', 'A320NEO HKE');
+  const variation = '[VARIATION]\r\nbase_container = "..\\A320_NEO" ; parent';
+  await writeAircraftConfig(aircraft, 'A320_NEO', '[VARIATION]\nbase_container = ""');
+  await writeAircraftConfig(aircraft, 'A320_FACTORY', variation);
+  await writeAircraftConfig(
+    livery,
+    'A320_NEO_HKE_ALT',
+    '[VARIATION]\nbase_container=../Other_A320'
+  );
+  await writeAircraftConfig(livery, 'A320_NEO_HKE', variation);
+  const library = createAddonLibrary(fixture.database);
+  await Effect.runPromise(library.saveCommunityPath('msfs2020', community));
+  const {inventory} = await Effect.runPromise(library.scan('msfs2020'));
+  const choices = plannerChoices(inventory);
+  expect(choices.liveries.map(item => item.name)).toEqual(['A320NEO HKE']);
+  expect(choices.aircraft.map(item => item.name)).toEqual(['A320neo']);
+});
 
 test('scans real packages and links, persists metadata and reconciles each simulator independently', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'flightsim-addons-'));
@@ -81,6 +170,7 @@ test('scans real packages and links, persists metadata and reconciles each simul
         version: '1.2.3',
         creator: 'Test Creator',
         contentType: 'AIRCRAFT',
+        aircraftContainers: null,
       },
       {
         simulator: 'msfs2020',
@@ -90,6 +180,7 @@ test('scans real packages and links, persists metadata and reconciles each simul
         version: '1.2.3',
         creator: 'Test Creator',
         contentType: 'AIRCRAFT',
+        aircraftContainers: null,
       },
       {
         simulator: 'msfs2020',
@@ -99,6 +190,7 @@ test('scans real packages and links, persists metadata and reconciles each simul
         version: null,
         creator: null,
         contentType: null,
+        aircraftContainers: null,
       },
     ]);
     expect(
@@ -341,6 +433,7 @@ test('falls back from malformed overrides, accepts sparse manifests, and preserv
       version: null,
       creator: null,
       contentType: 'SCENERY',
+      aircraftContainers: null,
     },
   ]);
   expect(await database.db.get('SELECT manifestJson FROM addons')).toEqual({

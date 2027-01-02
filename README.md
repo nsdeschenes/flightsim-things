@@ -45,6 +45,37 @@ The flight log starts each entry as **Planned**. Change the status to **In fligh
 or **Completed** as you fly. You control the status manually. The log stays on
 this device and survives add-on scans.
 
+### Find a flight with OpenAI
+
+In **Settings**, save an OpenAI key and scan your add-ons. The planner needs two
+distinct four-letter airport codes, an aircraft, and a compatible airline livery
+in the same simulator. Rescan existing installations to pick up standalone liveries
+listed as aircraft. When a livery names a base aircraft in `aircraft.cfg`, the
+planner requires a matching aircraft folder in the same scan. This keeps liveries
+for the stock A320neo separate from those for the FlyByWire A32NX.
+
+In **Flights**, choose a simulator in **AI flight planner**. Choose **Departure airport**
+to start at a particular airport, or **Aircraft** to pick an aircraft and optionally
+an airline livery. **Random flight** lets OpenAI search across all eligible
+airports, aircraft, and liveries in the scan. It favors real service and picks
+randomly among equally good matches.
+
+Select **Suggest flight** to send aircraft and livery names and airport codes
+to OpenAI for web search. Packages without titles use their folder names.
+The request uses your saved key and may incur API charges. The planner leaves
+your flight log, installation paths, and raw manifests out of the prompt.
+
+Check the package titles and codes in the preview. The planner infers aircraft
+and airline details from titles. A **Web reference** links the suggestion to a
+search result. Select the source URL to open it in your default browser. If the
+search finds no supporting reference, the planner labels the closest suggested
+alternative **Fictional flight**.
+A failed request shows an error.
+
+Select **Use this flight** to replace the draft with the airport ICAO codes,
+aircraft type, and ICAO call sign. The IATA codes and reference stay in the
+preview. Make any edits and select **Save flight** to add it to your log.
+
 ### Scan installed add-ons
 
 In **Settings**, save the install path from `InstalledPackagesPath` in `UserCfg.opt`,
@@ -122,7 +153,8 @@ The app encrypts the key on this device. To replace it, save a new key.
 The app uses GPT-6 Luna. Choose **Reasoning effort**, then select **Save preferences**.
 The default is **Low**. You can change the effort even if secure key storage is unavailable.
 
-Saving these settings makes no request to OpenAI. The app does not yet suggest routes.
+Saving these settings makes no request to OpenAI. Select **Suggest flight** in
+**Flights** to start a search.
 
 ## Package ownership
 

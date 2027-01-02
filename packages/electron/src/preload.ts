@@ -7,6 +7,8 @@ import {
   addFlightChannel,
   setFlightStatusChannel,
   importSimBriefChannel,
+  suggestFlightChannel,
+  flightSuggestionSchema,
   flightsSchema,
   flightSchema,
   flightDraftSchema,
@@ -42,6 +44,14 @@ function invoke<S extends Schema.ConstraintDecoder<unknown>>(
   return ipcRenderer.invoke(channel, ...args).then(Schema.decodeUnknownPromise(schema));
 }
 
+function invokeError(channel: string, error: unknown): never {
+  const prefix = `Error invoking remote method '${channel}': `;
+  if (error instanceof Error && error.message.startsWith(prefix)) {
+    throw new Error(error.message.slice(prefix.length).replace(/^\w*Error: /, ''));
+  }
+  throw error;
+}
+
 const decodeProgress = Schema.decodeUnknownOption(enrichmentProgressSchema);
 
 const enrichAirports: DesktopApi['enrichAirports'] = async (
@@ -70,11 +80,7 @@ const enrichAirports: DesktopApi['enrichAirports'] = async (
       ...(requestId ? [requestId] : [])
     );
   } catch (error) {
-    const prefix = `Error invoking remote method '${enrichAirportsChannel}': `;
-    if (error instanceof Error && error.message.startsWith(prefix)) {
-      throw new Error(error.message.slice(prefix.length).replace(/^\w*Error: /, ''));
-    }
-    throw error;
+    invokeError(enrichAirportsChannel, error);
   } finally {
     if (onProgress) {
       ipcRenderer.off(enrichmentProgressChannel, receive);
@@ -103,12 +109,12 @@ const desktop: DesktopApi = {
   setFlightStatus: (id, status) =>
     invoke(flightSchema, setFlightStatusChannel, id, status),
   importSimBrief: pilot =>
-    invoke(flightDraftSchema, importSimBriefChannel, pilot).catch(error => {
-      const prefix = `Error invoking remote method '${importSimBriefChannel}': Error: `;
-      if (error instanceof Error && error.message.startsWith(prefix)) {
-        throw new Error(error.message.slice(prefix.length));
-      }
-      throw error;
-    }),
+    invoke(flightDraftSchema, importSimBriefChannel, pilot).catch(error =>
+      invokeError(importSimBriefChannel, error)
+    ),
+  suggestFlight: request =>
+    invoke(flightSuggestionSchema, suggestFlightChannel, request).catch(error =>
+      invokeError(suggestFlightChannel, error)
+    ),
 };
 contextBridge.exposeInMainWorld('desktop', desktop);
