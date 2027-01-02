@@ -5,17 +5,19 @@ import {Effect} from 'effect';
 import {fileSystem} from './errors.js';
 
 function baseContainer(config: string) {
-  let variation = false;
+  let inLiverySection = false;
   for (const raw of config.split(/\r?\n/)) {
     const line = raw.split(';', 1)[0].trim();
     if (line.startsWith('[')) {
-      variation = line.toUpperCase() === '[VARIATION]';
-    } else if (variation && /^base_container\s*=/i.test(line)) {
+      inLiverySection = /^\[(?:VARIATION|LIVERY)\]$/i.test(line);
+    } else if (inLiverySection && /^base_container\s*=/i.test(line)) {
       const target = line
         .slice(line.indexOf('=') + 1)
         .replaceAll('"', '')
         .trim();
-      return win32.basename(target).toLowerCase();
+      if (target) {
+        return win32.basename(target).toLowerCase();
+      }
     }
   }
   return '';

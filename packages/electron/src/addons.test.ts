@@ -13,7 +13,12 @@ import {databaseFixture} from './database-fixture.js';
 import {createAddonLibrary, parseCommunityPath, parseSimulator} from './addons.js';
 import {seedDemoLibrary} from './demo.js';
 
-async function writePackage(root: string, folder: string, title: string) {
+async function writePackage(
+  root: string,
+  folder: string,
+  title: string,
+  contentType = 'AIRCRAFT'
+) {
   const directory = join(root, folder);
   await mkdir(directory, {recursive: true});
   await writeFile(
@@ -22,7 +27,7 @@ async function writePackage(root: string, folder: string, title: string) {
       title,
       creator: 'Test Creator',
       package_version: '1.2.3',
-      content_type: 'AIRCRAFT',
+      content_type: contentType,
       dependencies: [{name: 'base-package', package_version: '1.0.0'}],
     })
   );
@@ -67,6 +72,27 @@ test('a standalone livery requires its declared aircraft container in the same s
       compatibleLiveries(plane, liveries).map(item => item.folderName)
     )
   ).toEqual([['hke'], ['fbw-paint']]);
+});
+
+test('MSFS 2024 liveries use the base aircraft from the LIVERY section', async () => {
+  await using fixture = await databaseFixture();
+  const community = join(fixture.directory, 'Community2024');
+  const stock = await writePackage(community, 'stock', 'A320neo');
+  const other = await writePackage(community, 'other', 'Another A320neo');
+  const paint = await writePackage(community, 'paint', 'A320neo Blue', 'LIVERY');
+  await writeAircraftConfig(stock, 'Asobo_A320_NEO', '[VERSION]');
+  await writeAircraftConfig(other, 'Other_A320_NEO', '[VERSION]');
+  await writeAircraftConfig(
+    paint,
+    'Blue',
+    '[LIVERY]\r\nbase_container = "..\\Asobo_A320_NEO" ; stock only'
+  );
+  const library = createAddonLibrary(fixture.database);
+  await Effect.runPromise(library.saveCommunityPath('msfs2024', community));
+  const {inventory} = await Effect.runPromise(library.scan('msfs2024'));
+  const {aircraft, liveries} = plannerChoices(inventory);
+  expect(liveries[0].aircraftContainers).toEqual(['asobo_a320_neo']);
+  expect(aircraft.map(item => item.folderName)).toEqual(['stock']);
 });
 
 test('the planner distinguishes standalone variations from aircraft with bundled liveries', async () => {
